@@ -221,10 +221,40 @@ public sealed partial class ZeLmsFixPlugin
                 (damage.DamageFlags & TakeDamageFlags_t.DFLAG_FORCE_DEATH) != 0 || Server.MapName != Map)
                 return HookResult.Continue;
 
-            // Feet inside the stage 3 container, bounded by its physical sides, floor and rim.
-            // Never overwrite the map's damage filter or leave a timed shield on the pawn.
-            return InAlexContainer(pawn.AbsOrigin) ? HookResult.Handled : HookResult.Continue;
+            // Armor breaks use self-inflicted SetHealth. Only shield the pawn from CT weapons.
+            if (!InAlexContainer(pawn.AbsOrigin) ||
+                damage.Attacker.Value is not { IsValid: true, DesignerName: "player", TeamNum: (byte)CsTeam.CounterTerrorist })
+                return HookResult.Continue;
+
+            var source = damage.Inflictor.Value?.DesignerName;
+            bool direct = damage.Inflictor.Raw == damage.Attacker.Raw &&
+                (damage.Ability.Value?.DesignerName.StartsWith("weapon_", StringComparison.Ordinal) == true ||
+                 (damage.BitsDamageType & (DamageTypes_t.DMG_BULLET | DamageTypes_t.DMG_SLASH |
+                     DamageTypes_t.DMG_BUCKSHOT | DamageTypes_t.DMG_SHOCK)) != 0);
+            return direct || source == "inferno" || source?.EndsWith("_projectile", StringComparison.Ordinal) == true ||
+                   source?.StartsWith("weapon_", StringComparison.Ordinal) == true
+                ? HookResult.Handled : HookResult.Continue;
         });
+
+        // ResetActivator renames the Predator before the map's delayed SetHealth targets zombie_predator.
+        RegisterOutput("env_entity_maker", "OnEntitySpawned", (_, _, _, caller, _, _) =>
+        {
+            if (!alexSpawnActive || caller?.Entity?.Name != "Zombie_Item_Predator_Suicide_Maker" ||
+                Server.MapName != Map || ArtifactHudWearer(predatorHudKnife, null) is not { } wearer ||
+                !InAlexContainer(wearer.AbsOrigin))
+                return HookResult.Continue;
+
+            var knife = predatorHudKnife;
+            uint owner = wearer.EntityHandle.Raw;
+            // Let the blast and the map's own kill run first. Never target a replacement pawn.
+            AddTickTimer(2, () =>
+            {
+                if (loaded && alexSpawnActive && ReferenceEquals(knife, predatorHudKnife) &&
+                    ArtifactHudWearer(knife, null) is { } survivor && survivor.EntityHandle.Raw == owner)
+                    survivor.CommitSuicide(false, true);
+            }, TimerFlags.STOP_ON_MAPCHANGE);
+            return HookResult.Continue;
+        }, HookMode.Pre);
 
         // The 8-unit helper (Hammer 13897) builds its physics shape before OnEntitySpawned.
         // At creation its name is still blank. Match the P map's original template position.
