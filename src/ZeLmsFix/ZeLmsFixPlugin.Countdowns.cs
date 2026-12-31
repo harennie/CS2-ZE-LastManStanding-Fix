@@ -10,19 +10,29 @@ namespace ZeLmsFix;
 public sealed partial class ZeLmsFixPlugin
 {
     // RERL IDs from maps/ze_last_man_standing_p.vpk. CP17 selects the atlas frame and caption lifetime.
-    private const int ObjectiveIndex = 4;
-    private static readonly (int Slot, string Name, string Path, ulong Id)[] ClockEffects =
+    private const int ObjectiveIndex = 4, ObjectiveSlot = 6;
+    // Stage 5 assigns the four channels in this vertical order. Each live,
+    // unlocked button represents a pending sync, even after another one finishes.
+    private static readonly (string Id, string Direction, int Frame)[] Generators =
     [
-        (0, "gametext_countdowntext", "countdown_text/countdowntext", 0x2173c9a3816699c5),
-        (1, "gametext_countdown10", "countdown/countdown_10", 0x97f833b350b6a470),
-        (2, "gametext_countdown1", "countdown/countdown_1", 0x3969db42fa227f87),
-        (3, "gametext_totaldestruction", "totaldestruction/totaldestruction", 0xe376791cde578b9d),
-        (6, "gametext_objectives", "objectives/objectives", 0x838cf581ff034f6a)
+        ("237", "west", 14), ("348", "east", 11), ("356", "south", 13), ("435", "north", 12)
+    ];
+    private readonly CHandle<CBaseButton>?[] generatorButtons = new CHandle<CBaseButton>?[Generators.Length];
+
+    private static int ClockSlot(int index) => index < ObjectiveIndex ? index : ObjectiveSlot + index - ObjectiveIndex;
+
+    private static readonly (string Name, string Path, ulong Id)[] ClockEffects =
+    [
+        ("gametext_countdowntext", "countdown_text/countdowntext", 0x2173c9a3816699c5),
+        ("gametext_countdown10", "countdown/countdown_10", 0x97f833b350b6a470),
+        ("gametext_countdown1", "countdown/countdown_1", 0x3969db42fa227f87),
+        ("gametext_totaldestruction", "totaldestruction/totaldestruction", 0xe376791cde578b9d),
+        ("gametext_objectives", "objectives/objectives", 0x838cf581ff034f6a)
     ];
 
     // The glow entities retain all map I/O. Do not detach a 6969-second sprite with Kill.
     private readonly CHandle<CEnvParticleGlow>?[] clockSources = new CHandle<CEnvParticleGlow>?[ClockEffects.Length];
-    private readonly int[] clockSent = new int[ClockEffects.Length];
+    private readonly int[] clockSent = new int[ObjectiveIndex + Generators.Length];
     private bool HasObjectiveOverlay => clockBound && clockSources[ObjectiveIndex]?.Value is { IsValid: true };
     private readonly HashSet<uint> clockViewers = [];
     private int clockCaption = -1, clockStart = -1, clockSeconds, nextClockTick;
@@ -188,7 +198,7 @@ public sealed partial class ZeLmsFixPlugin
         if (!loaded || Server.MapName != Map || clockBound || !clockWire.Open()) return;
         for (int i = 0; i < ClockEffects.Length; i++)
         {
-            var (_, name, path, _) = ClockEffects[i];
+            var (name, path, _) = ClockEffects[i];
             CHandle<CBaseEntity>? h = null;
             var source = FindEntity("env_particle_glow", name, ref h)?.As<CEnvParticleGlow>();
             // Preload 5 removes the total destruction timer, including its selector.
@@ -200,11 +210,27 @@ public sealed partial class ZeLmsFixPlugin
         }
         Array.Fill(clockSent, -1);
         clockBound = true;
+        if (HasObjectiveOverlay) BindGeneratorButtons();
         if (clockSources[0]?.Value is { IsValid: true, Active: true } caption &&
             caption.RadiusScale is 41 or 81 && caption.AlphaScale is >= 0 and <= 3)
         {
             int left = (int)caption.RadiusScale - 1 - (int)Math.Max(0, Server.CurrentTime - caption.StartTime);
             if (left > 0) StartClock(left, (int)caption.AlphaScale);
+        }
+    }
+
+    private void BindGeneratorButtons()
+    {
+        foreach (var button in Utilities.FindAllEntitiesByDesignerName<CBaseButton>("func_button"))
+        {
+            if (!button.IsValid || button.Entity?.Name is not { } name ||
+                !name.StartsWith("stage_5_top_sync_button_", StringComparison.Ordinal)) continue;
+            for (int i = 0; i < Generators.Length; i++)
+            {
+                var (id, direction, _) = Generators[i];
+                if (button.UniqueHammerID == id && name == "stage_5_top_sync_button_" + direction)
+                    generatorButtons[i] = new(button.EntityHandle.Raw);
+            }
         }
     }
 
@@ -232,6 +258,7 @@ public sealed partial class ZeLmsFixPlugin
         clockBound = false;
         CancelClock();
         Array.Clear(clockSources);
+        Array.Clear(generatorButtons);
         Array.Fill(clockSent, -1);
         clockViewers.Clear();
     }
@@ -245,7 +272,7 @@ public sealed partial class ZeLmsFixPlugin
             foreach (var player in Utilities.GetPlayers())
                 if (player.IsValid && clockViewers.Contains(player.EntityHandle.Raw)) users.Add(player);
             for (int i = 0; i < clockSent.Length; i++)
-                if (clockSent[i] >= 0) clockWire.Destroy(ClockEffects[i].Slot, users);
+                if (clockSent[i] >= 0) clockWire.Destroy(ClockSlot(i), users);
         }
         ResetClockState();
     }
@@ -262,13 +289,28 @@ public sealed partial class ZeLmsFixPlugin
         // its replacement in one tick, with Start queued 0.02s after frame selection.
         int objective = clockSources[ObjectiveIndex]?.Value is { IsValid: true, Active: true, AlphaScale: >= 0 and < 16 } goal
             ? (int)goal.AlphaScale : -1;
-        if (generatorObjectivesClosed && IsGeneratorObjective(objective))
-            objective = -1;
-        // With the overlay rotation, countdown_10 renders on the right and countdown_1 on the left.
-        Span<int> frames = stackalloc int[] { clockCaption, left < 0 ? -1 : left % 10, left < 0 ? -1 : left / 10, total, objective };
+        Span<int> frames = stackalloc int[clockSent.Length];
+        frames.Fill(-1);
+        frames[0] = clockCaption;
+        frames[1] = left < 0 ? -1 : left / 10;
+        frames[2] = left < 0 ? -1 : left % 10;
+        frames[3] = total;
+
+        // The native emitter has only one frame. A successful sync removes its
+        // own button but stops that shared emitter for every direction.
+        int row = ObjectiveIndex;
+        if (!generatorObjectivesClosed && HasObjectiveOverlay)
+        {
+            for (int i = 0; i < generatorButtons.Length; i++)
+                if (generatorButtons[i]?.Value is { IsValid: true, Locked: false })
+                    frames[row++] = Generators[i].Frame;
+        }
+        if (row == ObjectiveIndex && !IsGeneratorObjective(objective))
+            frames[ObjectiveIndex] = objective;
+        bool active = left >= 0 || total >= 0 || frames[ObjectiveIndex] >= 0;
         bool changed = !frames.SequenceEqual(clockSent);
         nextClockTick = tick + 4;
-        if (!changed && (left < 0 && total < 0 && objective < 0 || tick % 32 >= 4)) return;
+        if (!changed && (!active || tick % 32 >= 4)) return;
 
         var current = new RecipientFilter();
         var joining = new RecipientFilter();
@@ -283,17 +325,18 @@ public sealed partial class ZeLmsFixPlugin
         for (int i = 0; i < frames.Length; i++)
         {
             int frame = frames[i];
-            var effect = ClockEffects[i];
+            int slot = ClockSlot(i);
+            var effect = ClockEffects[Math.Min(i, ObjectiveIndex)];
             if (frame != clockSent[i])
             {
-                if (frame < 0) clockWire.Destroy(effect.Slot, current);
-                else clockWire.Show(effect.Slot, frame, left + 1, current, clockSent[i] < 0, effect.Id);
+                if (frame < 0) clockWire.Destroy(slot, current);
+                else clockWire.Show(slot, frame, left + 1, current, clockSent[i] < 0, effect.Id);
                 clockSent[i] = frame;
             }
-            if (frame >= 0) clockWire.Show(effect.Slot, frame, left + 1, joining, true, effect.Id);
+            if (frame >= 0) clockWire.Show(slot, frame, left + 1, joining, true, effect.Id);
         }
         clockViewers.Clear();
-        if (left >= 0 || total >= 0 || objective >= 0) clockViewers.UnionWith(next);
+        if (active) clockViewers.UnionWith(next);
     }
 
     // CSS 1.0.381 only sets scalar fields. Parse nested particle messages with the matching
@@ -356,14 +399,13 @@ public sealed partial class ZeLmsFixPlugin
             if (create)
             {
                 Send(slot, users, 0, [34, 11, 9, .. BitConverter.GetBytes(effect), 16, (byte)ParticleAttachment_t.PATTACH_WORLDORIGIN]);
-                // The screen overlays use local-space offsets. Rotate CP0 by 180° about Z
-                // so +75 is below centre, -92/-75 above the centre.
-                // Screen Y spans 200 units, positive up. Lower the caption and both digits
-                // by 15 px at 1080p, leaving TOTAL DESTRUCTION at its original position.
-                float offsetY = slot < 3 ? -15f * 200f / 1080f : 0f;
+                // A half turn about X flips local Y only in the screen plane.
+                // Positive local X is screen-left (objectives and the tens digit).
+                // Keep the 15px short timer adjustment and the map's 3% row gap.
+                float offsetY = slot < 3 ? -15f * 200f / 1080f : -6f * Math.Max(0, slot - ObjectiveSlot);
                 Send(slot, users, 27, [242, 1, 41, 8, 0, 18, 15,
                     13, 0, 0, 0, 0, 21, .. BitConverter.GetBytes(offsetY), 29, 0, 0, 0, 0,
-                    26, 20, 13, 0, 0, 0, 0, 21, 0, 0, 0, 0, 29, 0, 0, 128, 63, 37, 0, 0, 0, 0]);
+                    26, 20, 13, 0, 0, 128, 63, 21, 0, 0, 0, 0, 29, 0, 0, 0, 0, 37, 0, 0, 0, 0]);
             }
             Point(slot, users, 17, frame, slot == 0 ? life : 1, 1);
         }
