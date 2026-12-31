@@ -11,7 +11,7 @@ namespace ZeLmsFix;
 public sealed partial class ZeLmsFixPlugin : BasePlugin
 {
     public override string ModuleName => "ZeLmsFix";
-    public override string ModuleVersion => "1.1.2-pfix.67";
+    public override string ModuleVersion => "1.1.2-pfix.91";
 
     private const string Map = "ze_last_man_standing_p";
     private const string GameUi = "Zombie_Item_Jumper_UI";

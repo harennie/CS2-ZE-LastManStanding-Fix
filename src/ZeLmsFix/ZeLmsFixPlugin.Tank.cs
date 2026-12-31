@@ -28,7 +28,7 @@ public sealed partial class ZeLmsFixPlugin
     private readonly Dictionary<uint, TankDriverArtifact> tankDriverArtifacts = [];
 
     private CHandle<CBaseEntity>? tankMeasure, tankActionCase;
-    private int tankDirection, tankInputSerial;
+    private int tankDirection, tankHeld, tankInputSerial;
     private CHandle<CBaseEntity>? tankHull, tankUpright, tankRamp;
     private float originalTankLimit;
     private (float X, float Y, float Z)? tankSample;
@@ -37,51 +37,134 @@ public sealed partial class ZeLmsFixPlugin
 
     // The fifth-stage outer ridges have a cross-slope of up to 24 degrees on the driven route.
     private const float OuterBankLimit = 27f;
-    private CHandle<CBaseEntity>? tankDrive, tankOuterField;
-    private (float X, float Y)? tankTrail;
-    private bool tankClimbing;
+    private CHandle<CBaseEntity>? tankDrive, tankTurn, tankOuterField;
+    private (float X, float Y, float Z, float Yaw)? tankTrail;
+    private bool tankLeft, tankRight, tankCoasting;
+    private int lastThrottle, lastSteer;
+    private float tankSpeed, turnTrim;
+    private float? aimYaw;
+    private float aimSpeed;
+    private int aimBrakeUntil;
 
-    private bool FollowOuterSlope(CBaseEntity hull, Vector pos, float yaw, bool driving, bool stable)
+    private bool OnOuterSlope(CBaseEntity hull, Vector pos, float dx, float dy, int throttle)
     {
-        bool hillside = false, boost = false;
-        int sign = tankDirection == 1 ? 1 : -1;
-        // Stage 5's diagonal approaches reach further inward than the straight sections.
-        // The core approach rises from 12288 to 12416, above the zombie speed field.
-        if (pos.Z is >= 10600 and <= 12416 && tankOuterField?.Value is { IsValid: true })
+        if (pos.Z is < 10600 or > 12416 || tankOuterField?.Value is not { IsValid: true })
+            return false;
+
+        // The leading roller can reach a bank before the centre, including on the core stairs.
+        for (int ahead = 0; ahead <= (throttle == 0 ? 0 : 144); ahead += 144)
         {
-            // The outdoor terrain is outside tankuprightfixer. Follow actual ground, not hull tilt.
-            float radians = yaw * MathF.PI / 180;
-            float dx = -sign * MathF.Sin(radians), dy = sign * MathF.Cos(radians);
-            // The leading roller can hit a bank while the centre is still on flat ground.
-            for (int ahead = 0; ahead <= (driving ? 144 : 0); ahead += 144)
+            float x = pos.X + dx * ahead * throttle, y = pos.Y + dy * ahead * throttle;
+            var hit = Trace.TraceHullShape(new Vector(x, y, pos.Z + 128), new Vector(x, y, pos.Z - 75),
+                new Vector(-4, -4, -1), new Vector(4, 4, 1), hull, TankGround);
+            if (!hit.IsAllSolid && hit.DidHit() && hit.Normal.Z is > 0.80f and < 0.997f)
+                return true;
+        }
+        return false;
+    }
+
+    private void SteerTank(int steer, float yaw, bool far)
+    {
+        float dt = (far ? 2 : 1) * Server.TickInterval;
+        float previous = (far ? tankTrail?.Yaw : aimYaw) ?? yaw;
+        aimYaw = far ? null : yaw;
+        if (steer != lastSteer || far) aimSpeed = 0;
+        if (steer != lastSteer || !far) turnTrim = 0;
+        if (tankTurn?.Value is not { IsValid: true } turn || (steer == 0 && lastSteer == 0)) return;
+        float yawRate = MathF.IEEERemainder(yaw - previous, 360) / dt;
+        if (far) aimBrakeUntil = 0;
+        // On uneven ground the rollers can keep spinning after a tap. Never brake past zero.
+        if (steer == 0 && Server.TickCount <= aimBrakeUntil && yawRate * lastSteer > 8)
+        {
+            float brake = Math.Clamp(0.026f * yawRate, -1.05f, 1.05f);
+            turn.AcceptInput("Scale", value: brake.ToString(CultureInfo.InvariantCulture));
+            return;
+        }
+        if (steer == 0)
+            turn.AcceptInput("Deactivate");
+        else
+        {
+            float torque;
+            if (far)
             {
-                float sx = pos.X + dx * ahead, sy = pos.Y + dy * ahead;
-                var hit = Trace.TraceHullShape(new Vector(sx, sy, pos.Z + 128), new Vector(sx, sy, pos.Z - 75),
-                    new Vector(-4, -4, -1), new Vector(4, 4, 1), hull, TankGround);
-                if (hit.IsAllSolid || !hit.DidHit() || hit.Normal.Z is <= 0.80f or >= 0.997f)
-                    continue;
-                hillside = true;
-                float grade = -(dx * hit.Normal.X + dy * hit.Normal.Y);
-                // Use displacement because VPhysics does not expose the hull speed through AbsVelocity.
-                // A sideways bank under the hull must not hide the climb under the leading roller.
-                if (grade <= 0.06f) continue;
-                if (driving && stable && tankTrail is { } last)
-                {
-                    float x = pos.X - last.X, y = pos.Y - last.Y;
-                    float limit = (tankClimbing ? 260 : 190) * 2 * Server.TickInterval;
-                    boost = x * x + y * y < limit * limit;
-                }
-                break;
+                float error = 50 * steer - yawRate;
+                turnTrim = Math.Clamp(turnTrim + 0.07f * error * dt, -5, 5);
+                torque = Math.Clamp(1.1f * steer + 0.043f * error + turnTrim, -8, 8);
+            }
+            else
+            {
+                // Give short sight corrections little momentum, then build up to a sustained sweep.
+                aimBrakeUntil = Server.TickCount + 4;
+                aimSpeed = Math.Min(26, Math.Max(6, aimSpeed) + 34 * dt);
+                torque = Math.Clamp(1.1f * steer + 0.029f * (aimSpeed * steer - yawRate), -1.9f, 1.9f);
+            }
+            turn.AcceptInput("Scale", value: (-torque).ToString(CultureInfo.InvariantCulture));
+            if (lastSteer == 0) turn.AcceptInput("Activate");
+        }
+        lastSteer = steer;
+    }
+
+    private void DriveTank(Vector pos, QAngle angles, float dx, float dy, int throttle, int steer, bool far, bool ramp)
+    {
+        var previous = tankTrail;
+        tankTrail = (pos.X, pos.Y, pos.Z, angles.Y);
+        if (previous is not { } p) return;
+
+        // Measure VPhysics motion in the hull frame. AbsVelocity reads zero on this prop.
+        float dt = 2 * Server.TickInterval;
+        float vx = (pos.X - p.X) / dt, vy = (pos.Y - p.Y) / dt, vz = (pos.Z - p.Z) / dt;
+        var (sin, cos) = MathF.SinCos(angles.Z * MathF.PI / 180);
+        float along = (vx * dx + vy * dy) * cos + vz * sin;
+        float lateral = vx * dy - vy * dx;
+        float speed = MathF.CopySign(MathF.Sqrt(along * along + lateral * lateral), along);
+        bool stable = MathF.Abs(angles.X) < 60 && MathF.Abs(angles.Z) < 60;
+
+        if (tankDrive?.Value is not { IsValid: true } motor) return;
+        if (!far || !stable)
+        {
+            if (lastThrottle != 0 || tankCoasting || throttle != 0) motor.AcceptInput("Scale", value: "0");
+            lastThrottle = 0;
+            tankCoasting = false;
+            return;
+        }
+        if (throttle != lastThrottle)
+        {
+            tankSpeed = speed;
+            tankCoasting = throttle == 0 && MathF.Abs(speed) > 3;
+            lastThrottle = throttle;
+        }
+        if (throttle == 0 && !tankCoasting) return;
+
+        // Keep the map's thrust during a step impulse so feedback cannot brake the airborne rollers.
+        if (Server.TickCount < nextTankStep && throttle * along > 0)
+        {
+            tankSpeed = speed;
+            motor.AcceptInput("Scale", value: throttle > 0 ? "1.5" : "-1.5");
+            return;
+        }
+
+        // Limit stored error against a wall, never road speed. A collision also ends a coast.
+        tankSpeed = Math.Clamp(tankSpeed, speed - 60, speed + 60);
+        if (throttle == 0 || speed * throttle < -8 || tankSpeed * throttle < 0)
+        {
+            float step = (throttle == 0 ? 240 : 450) * dt;
+            tankSpeed -= Math.Clamp(tankSpeed, -step, step);
+            if (throttle == 0 && (MathF.Abs(speed) < 4 || tankSpeed * speed <= 0))
+            {
+                motor.AcceptInput("Scale", value: "0");
+                tankCoasting = false;
+                return;
             }
         }
-        tankTrail = hillside && driving ? (pos.X, pos.Y) : null;
-        if (boost != tankClimbing && tankDrive?.Value is { IsValid: true } motor)
-        {
-            float scale = driving ? sign * (boost ? 2f : 1.5f) : 0f;
-            motor.AcceptInput("Scale", value: scale.ToString(CultureInfo.InvariantCulture));
-        }
-        tankClimbing = boost;
-        return hillside;
+        else
+            tankSpeed += 300 * dt * throttle;
+
+        float traction = Math.Clamp(tankSpeed / 55, -1, 1);
+        float drive = (1.26f + 0.55f * Math.Abs(steer)) * traction + sin * (sin * traction < 0 ? 2.12f : 1.03f);
+        // Sustained high force against a vertical face can lift a stationary hull.
+        float force = !ramp && MathF.Abs(angles.Z) < 2 && MathF.Abs(along) < 8 ? 1.5f : 4.5f;
+        float scale = Math.Clamp(drive + 0.045f * (tankSpeed - speed), -force, force);
+        motor.AcceptInput("Scale", value: scale.ToString(CultureInfo.InvariantCulture));
     }
 
     private void EndTankRide()
@@ -91,11 +174,17 @@ public sealed partial class ZeLmsFixPlugin
             controller.As<CKeepUpright>().AngularLimit = originalTankLimit;
             controller.AcceptInput(tankRamp?.Value?.As<CLogicBranch>().InValue == true ? "TurnOff" : "TurnOn");
         }
-        if (tankClimbing && tankDrive?.Value is { IsValid: true } motor)
-            motor.AcceptInput("Scale", value: "0");
-        tankClimbing = false;
+        if (tankDrive?.Value is { IsValid: true } motor) motor.AcceptInput("Scale", value: "0");
+        if (tankTurn?.Value is { IsValid: true } turn) turn.AcceptInput("Deactivate");
+        tankInputSerial++;
+        tankHeld = tankDirection = lastThrottle = lastSteer = 0;
+        tankLeft = tankRight = tankCoasting = false;
+        tankSpeed = turnTrim = 0;
+        aimYaw = null;
+        aimSpeed = 0;
+        aimBrakeUntil = 0;
         tankTrail = null;
-        tankDrive = tankOuterField = null;
+        tankDrive = tankTurn = tankOuterField = null;
         tankHull = tankUpright = tankRamp = null;
         tankSample = null;
         nextTankStep = 0;
@@ -103,16 +192,25 @@ public sealed partial class ZeLmsFixPlugin
 
     private void AssistTank()
     {
-        if (tankHull == null || Server.TickCount % 2 != 0 || Server.MapName != Map ||
+        if (tankHull == null || Server.MapName != Map ||
             tankHull.Value is not { IsValid: true, AbsOrigin: { } pos, AbsRotation: { } angles } hull)
             return;
 
         // The model drives along local Y. Pitch is side lean, roll follows the ramp.
         float side = MathF.Abs(angles.X), slope = MathF.Abs(angles.Z);
+        bool far = tankMeasure?.Value?.As<CLogicMeasureMovement>().MeasureTarget.Value?.Entity?.Name == "v_destination1";
+        bool driveTick = Server.TickCount % 2 == 0;
+        int steer = tankLeft == tankRight ? 0 : tankLeft ? 1 : -1;
+        if (!far || (driveTick && tankTrail != null))
+            SteerTank(side < 60 && slope < 60 ? steer : 0, angles.Y, far);
+        if (!driveTick) return;
         bool ramp = tankRamp?.Value?.As<CLogicBranch>().InValue == true;
-        bool driving = tankDirection != 0 && tankMeasure?.Value?.As<CLogicMeasureMovement>().MeasureTarget.Value?.Entity?.Name == "v_destination1";
-        bool hillside = FollowOuterSlope(hull, pos, angles.Y, driving, side < OuterBankLimit && slope < 45);
+        bool driving = far && tankDirection != 0;
+        int throttle = !driving ? 0 : tankDirection == 1 ? 1 : -1;
+        var (sin, cos) = MathF.SinCos(angles.Y * MathF.PI / 180);
+        bool hillside = OnOuterSlope(hull, pos, -sin, cos, throttle);
         ramp |= hillside;
+        DriveTank(pos, angles, -sin, cos, throttle, steer, far, ramp);
         if (tankUpright?.Value is { IsValid: true } controller)
         {
             var upright = controller.As<CKeepUpright>();
@@ -138,9 +236,7 @@ public sealed partial class ZeLmsFixPlugin
         float travel = MathF.Max(MathF.Abs(pos.X - prev.X), MathF.Abs(pos.Y - prev.Y));
         if (travel > 15) return;
 
-        float yaw = angles.Y * MathF.PI / 180;
-        int sign = tankDirection == 1 ? 1 : -1;
-        float dx = -MathF.Sin(yaw) * sign, dy = MathF.Cos(yaw) * sign;
+        float dx = -sin * throttle, dy = cos * throttle;
         // The M1A2 underside is 15.53 units above its origin. Ignore both debris-group rollers.
         float Ground(float ahead, float across, float half)
         {
@@ -179,15 +275,11 @@ public sealed partial class ZeLmsFixPlugin
         if (caller?.Entity?.Name != TankDriverUi || Server.MapName != Map)
             return HookResult.Continue;
 
-        if (name is "OnCase12" or "OnCase14")
+        if (name is "OnCase12" or "OnCase14" or "OnCase22" or "OnCase24")
         {
-            CHandle<CBaseEntity>? steering = null;
-            if (FindEntity("phys_thruster", "v_x1", ref steering) is not { UniqueHammerID: "13865" } thruster)
-                return HookResult.Continue;
-
-            // Retain the map's Scale and Activate sequence with a stronger steering impulse.
-            thruster.AddEntityIOEvent("Scale", activator, caller, name == "OnCase12" ? "-1.15" : "1.15");
-            thruster.AddEntityIOEvent("Activate", activator, caller, "1");
+            if (tankTurn?.Value is not { IsValid: true }) return HookResult.Continue;
+            if (name is "OnCase12" or "OnCase22") tankLeft = name == "OnCase12";
+            else tankRight = name == "OnCase14";
             return HookResult.Handled;
         }
 
@@ -211,20 +303,35 @@ public sealed partial class ZeLmsFixPlugin
                 originalTankLimit = upright.AngularLimit;
                 upright.AngularLimit = 40;
                 FindEntity("logic_branch", "tankonramp", ref tankRamp);
-                if (FindEntity("trigger_multiple", "stage_5_top_speed_up", ref tankOuterField) != null)
-                    FindEntity("phys_thruster", "v_y1", ref tankDrive);
+                FindEntity("trigger_multiple", "stage_5_top_speed_up", ref tankOuterField);
+                FindEntity("logic_measure_movement", "v_measure1", ref tankMeasure);
+                if (FindEntity("phys_thruster", "v_y1", ref tankDrive)?.UniqueHammerID != "13866") tankDrive = null;
+                if (FindEntity("phys_thruster", "v_x1", ref tankTurn)?.UniqueHammerID != "13865") tankTurn = null;
             }
         }
         if (name == "OnCase16")
         {
             // Release the old thruster or cannon before replaying a held key in the new view.
-            int held = tankDirection;
-            if (held != 0)
-                caller.AcceptInput("InValue", activator, caller, held == 1 ? "UnpressedForward" : "UnpressedBack");
-            tankDirection = held;
+            int held = tankHeld, direction = tankDirection;
+            tankHeld = 0;
+            if (direction != 0)
+                caller.AcceptInput("InValue", activator, caller, direction == 1 ? "UnpressedForward" : "UnpressedBack");
+            tankHeld = held;
+            tankDirection = direction;
         }
-        else
-            tankDirection = name switch { "OnCase11" => 1, "OnCase13" => 2, _ => 0 };
+        else if (name is "OnCase11" or "OnCase13")
+        {
+            tankDirection = name == "OnCase11" ? 1 : 2;
+            tankHeld |= tankDirection;
+        }
+        else if (name is "OnCase21" or "OnCase23")
+        {
+            tankHeld &= ~(name == "OnCase21" ? 1 : 2);
+            tankDirection = tankHeld;
+            // A release stops both map actions. Replay the other key if still held.
+            if (tankDirection != 0)
+                caller.AcceptInput("InValue", activator, caller, tankDirection == 1 ? "PressedForward" : "PressedBack");
+        }
         return HookResult.Continue;
     }
 
@@ -254,9 +361,6 @@ public sealed partial class ZeLmsFixPlugin
             selector.AcceptInput("SetValueNoFire", value: near ? "10" : "0");
             if (tankDirection != 0 && driver?.Value is { IsValid: true } pawn)
             {
-                // The map reapplies stock thrust on every new drive command, including a camera switch.
-                tankClimbing = false;
-                tankTrail = null;
                 actions.AcceptInput("InValue", pawn, selector, ((near ? 10 : 0) + tankDirection).ToString(CultureInfo.InvariantCulture));
             }
         });
@@ -266,7 +370,7 @@ public sealed partial class ZeLmsFixPlugin
     private void LoadTankArtifactFix()
     {
         foreach (string key in new[] { "OnCase01", "OnCase02", "OnCase11", "OnCase12", "OnCase13", "OnCase14",
-            "OnCase16", "OnCase21", "OnCase23" })
+            "OnCase16", "OnCase21", "OnCase22", "OnCase23", "OnCase24" })
             RegisterOutput("logic_case", key, OnTankKey);
         RegisterOutput("math_counter", "OutValue", OnTankSelection);
         RegisterListener<Listeners.OnTick>(AssistTank);
