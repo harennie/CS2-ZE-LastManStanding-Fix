@@ -71,20 +71,36 @@ public sealed partial class ZeLmsFixPlugin
                 BindJuggerHud(caller);
             return HookResult.Continue;
         });
-        RegisterOutput("logic_compare", "OnEqualTo", (_, _, _, caller, _, _) =>
+        RegisterOutput("logic_compare", "OnEqualTo", (_, _, activator, caller, _, _) =>
         {
             // Only a successful attack starts both its own cooldown and the shorter shared lock.
-            if (juggerKnife is null || caller is null)
+            if (Server.MapName != Map || juggerKnife is null || caller is null)
                 return HookResult.Continue;
+            string attackSound;
+            string soundId;
             if (caller.EntityHandle.Raw == juggerRush?.Raw)
             {
+                attackSound = "wpn_jugger_snd_2";
+                soundId = "715";
                 rushUntil = Server.CurrentTime + 10f;
                 juggerLockUntil = Server.CurrentTime + 3.3f;
             }
             else if (caller.EntityHandle.Raw == juggerSlam?.Raw)
             {
+                attackSound = "wpn_jugger_snd_1";
+                soundId = "714";
                 slamUntil = Server.CurrentTime + 6.3f;
                 juggerLockUntil = Server.CurrentTime + 5f;
+            }
+            else
+                return HookResult.Continue;
+
+            if (ArtifactHudWearer(juggerKnife, null, CsTeam.CounterTerrorist) is { } wearer &&
+                activator?.EntityHandle.Raw == wearer.EntityHandle.Raw)
+            {
+                // The worn knife can retain its pickup transform, so use the player as the sound source.
+                FollowJuggerSound(attackSound, soundId, wearer);
+                FollowJuggerSound("wpn_jugger_snd_3", "713", wearer);
             }
             return HookResult.Continue;
         });
@@ -119,6 +135,14 @@ public sealed partial class ZeLmsFixPlugin
 
         AddTimer(0.25f, RefreshArtifactHuds, TimerFlags.REPEAT);
         AddTimer(0.1f, RefreshJuggerHud, TimerFlags.REPEAT);
+    }
+
+    private static void FollowJuggerSound(string name, string hammerId, CCSPlayerPawn wearer)
+    {
+        CHandle<CBaseEntity>? handle = null;
+        if (FindEntity("point_soundevent", name, ref handle)?.As<CSoundEventEntity>() is { } sound &&
+            sound.UniqueHammerID == hammerId)
+            sound.Source.Raw = wearer.EntityHandle.Raw;
     }
 
     private void BindJuggerHud(CEntityInstance knife)
