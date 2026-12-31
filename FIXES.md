@@ -37,6 +37,7 @@ Both editions share these repairs. See [Customizations](CUSTOMIZATIONS.md) for t
 | 传送门 / Portals | 按编号清理传送枪旧出口和测量实体。巫师门计数到上限时仅清理对应那一扇的辅助实体。 | Cleans up the correct portal destination and movement tracker. Retires individual Summoner gate helpers by instance. | [PortalAndDig 53-74](src/ZeLmsFix/ZeLmsFixPlugin.PortalAndDig.cs#L53-L74) |
 | 士兵和炮台 / Soldier and sentry | 士兵瞄准回收核对归属，防止收错。天选者仍可回收自己的炮台。 | Pairs soldiers with their own recall controls and preserves sentry recall after selection. | [SoldierAndTurret 119-155](src/ZeLmsFix/ZeLmsFixPlugin.SoldierAndTurret.cs#L119-L155)<br>[SoldierAndTurret 172-181](src/ZeLmsFix/ZeLmsFixPlugin.SoldierAndTurret.cs#L172-L181) |
 | 补弹 / Ammo | 四种补弹区按地图原过滤器一次遍历武器，每次最多处理 128 件，合格武器补至 999。 | Scans once per ammo pulse using the four original zone filters. Keeps the 128-weapon limit and refills eligible weapons to 999. | [Ammo 9-66](src/ZeLmsFix/ZeLmsFixPlugin.Ammo.cs#L9-L66) |
+| 机械狗技能音效 / Jugger skill audio | 冲锋、砸地和撞击音效跟随持有者。 | Charge, Slam and contact sounds follow the wearer. | [ArtifactHuds](src/ZeLmsFix/ZeLmsFixPlugin.ArtifactHuds.cs#L74-L143) |
 
 ## 地图 HUD / Map HUD
 
