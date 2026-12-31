@@ -37,7 +37,7 @@ game/csgo/addons/counterstrikesharp/plugins/ZeLmsFix/ZeLmsFix.dll
 - **Map** · The plugin checks the exact map name. Entity names, Hammer IDs, assets and coordinates refer to Workshop item `3353304489`. Map updates can invalidate them. 普通版 LMS 不在适配范围。工坊更新后请在测试服复查选关、神器和结局。
 - **Stage migration** · On this map the plugin sets `cs2f_mapmigrations_20260922` to `1` if present. On unload or map end it restores the saved value if its override is still in effect. 缺少该变量时跳过处理，热身、选关与出生分流可能异常。无需单独写专图配置。
 - **Objectives, countdowns and red/blue title replacement** · These features depend on the exact Linux x64 binaries below, particle message ID `145` and matching map emitters. An API version alone cannot guarantee compatibility. If binding fails the plugin leaves native countdowns in place and uses the regular title path. A Chinese objective fallback is available. Digits may be missing and the question may overlap its answer. The other fixes do not require this particle binding.
-- **英文目标、倒计时和红蓝标题即时替换**依赖下列 Linux x64 库的精确版本、粒子消息编号与地图实体。库更新后即使插件加载成功，也可能退回中文目标、原图倒计时与普通标题流程，出现数字缺失或提问与结局短暂重叠。请保留[源码中的构建检查](src/ZeLmsFix/ZeLmsFixPlugin.Countdowns.cs#L238-L265)。更新后先在隔离环境验证。
+- **英文目标、倒计时和红蓝标题即时替换**依赖下列 Linux x64 库的精确版本、粒子消息编号与地图实体。库更新后即使插件加载成功，也可能退回中文目标、原图倒计时与普通标题流程，出现数字缺失或提问与结局短暂重叠。请保留[源码中的构建检查](src/ZeLmsFix/ZeLmsFixPlugin.Countdowns.cs#L308-L335)。更新后先在隔离环境验证。
 - The 16 objective overlays use the original English artwork on supported builds. Separate ending hints include Simplified Chinese. Some item HUDs share the map hint channel. 支持的构建使用原图 16 张英文目标图，独立结局提示含简体中文，部分 HUD 共用提示通道，其他插件或原图提示可能短暂覆盖它们。
 
 | Linux x64 file / 文件 | SHA-256 |
