@@ -15,6 +15,8 @@ Fixes stage progression, items, vehicles, collisions and map HUDs. Both editions
 
 67 同步包含后续公共修复。两版只有驾驶实现和版本标识不同，安装路径相同，**二选一**。需要复现某次构建时请使用对应发布标签。
 
+The .1 maintenance release adds the Jugger skill audio fix. The server console still reports 1.1.2-pfix.67 or 1.1.2-pfix.91. .1 发行版加入机械狗技能音效修复。服务端控制台仍显示对应的 67 或 91 插件版本号。
+
 ## Installation / 安装
 
 1. Start with a working CS2 ZE server running Metamod:Source and CounterStrikeSharp with .NET 10 support. The project targets `net10.0` and references `CounterStrikeSharp.API 1.0.381`. For stage migration use CS2Fixes with `cs2f_mapmigrations_20260922`. Read the [compatibility notes](#compatibility) below.
@@ -57,7 +59,7 @@ Output / 输出文件　`src/ZeLmsFix/bin/Release/net10.0/ZeLmsFix.dll`
 
 For bug reports, include the release tag, stage, mode, server build, CounterStrikeSharp version and steps to reproduce. For display issues, add the resolution and a screenshot. 反馈问题时请注明版本、关卡、模式、服务端构建、框架版本及复现步骤，显示问题请附分辨率和截图。请先移除日志中的敏感信息。
 
-[r91]: https://github.com/harennie/CS2-ZE-LastManStanding-Fix/releases/tag/v1.1.2-pfix.91
-[r67]: https://github.com/harennie/CS2-ZE-LastManStanding-Fix/releases/tag/v1.1.2-pfix.67
+[r91]: https://github.com/harennie/CS2-ZE-LastManStanding-Fix/releases/tag/v1.1.2-pfix.91.1
+[r67]: https://github.com/harennie/CS2-ZE-LastManStanding-Fix/releases/tag/v1.1.2-pfix.67.1
 [main]: https://github.com/harennie/CS2-ZE-LastManStanding-Fix/tree/main
 [old]: https://github.com/harennie/CS2-ZE-LastManStanding-Fix/tree/pfix.67
