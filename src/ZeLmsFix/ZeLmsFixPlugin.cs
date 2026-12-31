@@ -94,7 +94,7 @@ public sealed partial class ZeLmsFixPlugin : BasePlugin
         LoadHumanSuitFixes();
         LoadArtifactHuds(hotReload);
         LoadPortalAndDigFixes();
-        LoadMapPresentationFixes();
+        LoadMapPresentationFixes(hotReload);
         LoadAmmoFix();
         LoadTankArtifactFix();
         LoadStageFlowFixes();
