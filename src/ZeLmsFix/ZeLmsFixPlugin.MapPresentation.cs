@@ -105,14 +105,37 @@ public sealed partial class ZeLmsFixPlugin
                 Server.NextFrame(ShowLowerCoreCharge);
             return HookResult.Continue;
         });
-        RegisterOutput("logic_relay", "OnTrigger", (_, _, _, caller, _, _) =>
+        CHandle<CBaseEntity>? objectiveSelector = null;
+        RegisterOutput("logic_relay", "OnTrigger", (_, _, activator, caller, _, _) =>
         {
-            if (Server.MapName == Map && caller?.Entity?.Name == "Stage_Start_Stage_5")
-                Server.NextFrame(() => EnsureMapHint(EndHint, ref stageFiveHint));
-            else if (Server.MapName == Map && caller?.Entity?.Name == "stage_5_core_destroyed")
-                DimCoreBlast(true);
-            else if (Server.MapName == Map && caller?.Entity?.Name == "stage_2_main_room_push_logic")
-                AimStageTwoWind();
+            if (Server.MapName != Map || caller is not { IsValid: true })
+                return HookResult.Continue;
+
+            switch (caller.Entity?.Name)
+            {
+                case "Stage_Start_Stage_5":
+                    Server.NextFrame(() => EnsureMapHint(EndHint, ref stageFiveHint));
+                    break;
+                case "stage_5_core_destroyed":
+                    DimCoreBlast(true);
+                    break;
+                case "stage_2_main_room_push_logic":
+                    AimStageTwoWind();
+                    break;
+                default:
+                    string? support = caller.Entity?.Name switch
+                    {
+                        "stage_5_lower_door_relay_reinforcements_1" when caller.As<CBaseEntity>().UniqueHammerID == "918" => "reinforcementswest",
+                        "stage_5_lower_door_relay_reinforcements_5" when caller.As<CBaseEntity>().UniqueHammerID == "929" => "reinforcementseast",
+                        "stage_5_lower_door_relay_reinforcements_7" when caller.As<CBaseEntity>().UniqueHammerID == "940" => "reinforcementssouth",
+                        _ => null
+                    };
+                    // The one-shot relay is removed before its queued FireUser1 can select a title.
+                    if (support != null &&
+                        FindEntity("logic_case", ObjectiveCase, ref objectiveSelector) is { UniqueHammerID: "13238" } selector)
+                        selector.AcceptInput("InValue", activator, selector, support);
+                    break;
+            }
             return HookResult.Continue;
         }, HookMode.Pre);
         RegisterOutput("prop_dynamic", "OnUser1", (_, _, _, caller, _, _) =>
