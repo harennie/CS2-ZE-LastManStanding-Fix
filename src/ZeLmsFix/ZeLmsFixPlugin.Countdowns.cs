@@ -262,6 +262,8 @@ public sealed partial class ZeLmsFixPlugin
         // its replacement in one tick, with Start queued 0.02s after frame selection.
         int objective = clockSources[ObjectiveIndex]?.Value is { IsValid: true, Active: true, AlphaScale: >= 0 and < 16 } goal
             ? (int)goal.AlphaScale : -1;
+        if (generatorObjectivesClosed && IsGeneratorObjective(objective))
+            objective = -1;
         // With the overlay rotation, countdown_10 renders on the right and countdown_1 on the left.
         Span<int> frames = stackalloc int[] { clockCaption, left < 0 ? -1 : left % 10, left < 0 ? -1 : left / 10, total, objective };
         bool changed = !frames.SequenceEqual(clockSent);

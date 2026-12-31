@@ -47,6 +47,7 @@ public sealed partial class ZeLmsFixPlugin
     ];
 
     private CHandle<CEnvHudHint>? objectiveHint;
+    private bool generatorObjectivesClosed;
     private enum TitleKind { Stage, Core, Mode, Finish }
     private readonly Dictionary<TitleKind, CHandle<CParticleSystem>> titles = [];
     private CHandle<CEnvHudHint>? stageFiveHint;
@@ -56,10 +57,19 @@ public sealed partial class ZeLmsFixPlugin
     private string? activeCoreBlast;
     private readonly List<(CHandle<CBaseEntity> Crate, CHandle<CBaseModelEntity> Canopy, CHandle<CBeam>?[] Lines)> airborneCanopies = [];
 
-    private void LoadMapPresentationFixes()
+    private void LoadMapPresentationFixes(bool hotReload)
     {
         LoadCoreShellCollisionFix();
         LoadCountdownTitles();
+        if (hotReload && Server.MapName == Map)
+            Server.NextFrame(() =>
+            {
+                CHandle<CBaseEntity>? relay = null, counter = null;
+                if (loaded && Server.MapName == Map &&
+                    FindEntity("logic_relay", "stage_5_core_destroyed", ref relay) is { UniqueHammerID: "439" } &&
+                    FindEntity("math_counter", "stage_5_core_counter", ref counter) == null)
+                    EndGeneratorObjectives();
+            });
         RegisterListener<Listeners.OnServerPrecacheResources>(manifest =>
         {
             if (Server.MapName == Map)
@@ -79,6 +89,7 @@ public sealed partial class ZeLmsFixPlugin
         RegisterEventHandler<EventRoundStart>((_, _) =>
         {
             innerCoreHintShown = false;
+            generatorObjectivesClosed = false;
             activeCoreBlast = null;
             if (Server.MapName == Map)
                 Server.NextFrame(() =>
@@ -90,6 +101,7 @@ public sealed partial class ZeLmsFixPlugin
         RegisterListener<Listeners.OnMapEnd>(() =>
         {
             objectiveHint = null;
+            generatorObjectivesClosed = false;
             titles.Clear();
             stageFiveHint = null;
             chargeZone = null;
@@ -118,6 +130,8 @@ public sealed partial class ZeLmsFixPlugin
                     break;
                 case "stage_5_core_destroyed":
                     DimCoreBlast(true);
+                    if (caller.As<CBaseEntity>().UniqueHammerID == "439")
+                        EndGeneratorObjectives();
                     break;
                 case "stage_2_main_room_push_logic":
                     AimStageTwoWind();
@@ -345,7 +359,10 @@ public sealed partial class ZeLmsFixPlugin
             {
                 if (Server.MapName == Map && caller?.Entity?.Name == ObjectiveCase)
                 {
-                    if (HasObjectiveOverlay && caller.As<CBaseEntity>().UniqueHammerID == "13238")
+                    bool authoredObjective = caller.As<CBaseEntity>().UniqueHammerID == "13238";
+                    if (authoredObjective && generatorObjectivesClosed && IsGeneratorObjective(frame))
+                        return HookResult.Handled;
+                    if (authoredObjective && HasObjectiveOverlay)
                     {
                         queuedObjectiveFrame = frame;
                         objectiveQueuedAt = Server.TickCount;
@@ -564,6 +581,41 @@ public sealed partial class ZeLmsFixPlugin
             particle.AddEntityIOEvent("Stop", particle, particle, delay: 4.9f);
             particle.AddEntityIOEvent("DestroyImmediately", particle, particle, delay: 9.9f);
             particle.AddEntityIOEvent("Kill", particle, particle, delay: 10f);
+        }
+    }
+
+    private static bool IsGeneratorObjective(int frame) => frame is >= 11 and <= 14;
+
+    private void EndGeneratorObjectives()
+    {
+        if (generatorObjectivesClosed) return;
+        generatorObjectivesClosed = true;
+        nextClockTick = 0;
+        ClearGeneratorObjective();
+
+        // A Start may already be queued by the map's 0.02-second objective delay.
+        AddTimer(0.06f, ClearGeneratorObjective, TimerFlags.STOP_ON_MAPCHANGE);
+    }
+
+    private void ClearGeneratorObjective()
+    {
+        if (!loaded || Server.MapName != Map || !generatorObjectivesClosed)
+            return;
+
+        CHandle<CBaseEntity>? source = null;
+        if (FindEntity("env_particle_glow", "gametext_objectives", ref source)?
+                .As<CEnvParticleGlow>() is { UniqueHammerID: "13241" } glow &&
+            IsGeneratorObjective((int)glow.AlphaScale))
+        {
+            glow.AcceptInput("DestroyImmediately");
+            glow.AcceptInput("Stop");
+        }
+
+        if (objectiveHint?.Value is { IsValid: true } hint &&
+            IsGeneratorObjective(Array.IndexOf(ObjectiveText, hint.Message)))
+        {
+            hint.Message = "";
+            SendHint(hint, "HideHudHint");
         }
     }
 
