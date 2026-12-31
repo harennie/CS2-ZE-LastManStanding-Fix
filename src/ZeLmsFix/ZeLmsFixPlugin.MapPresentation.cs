@@ -364,6 +364,9 @@ public sealed partial class ZeLmsFixPlugin
                         return HookResult.Handled;
                     if (authoredObjective && HasObjectiveOverlay)
                     {
+                        // Stage 5 replaces its buttons after a round restart. Refresh stale handles on the first sync.
+                        if (IsGeneratorObjective(frame) && generatorButtons.All(button => button?.Value is not { IsValid: true }))
+                            BindGeneratorButtons();
                         queuedObjectiveFrame = frame;
                         objectiveQueuedAt = Server.TickCount;
                     }
