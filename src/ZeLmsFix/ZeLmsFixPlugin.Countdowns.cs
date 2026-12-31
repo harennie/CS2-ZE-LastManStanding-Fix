@@ -27,6 +27,7 @@ public sealed partial class ZeLmsFixPlugin
     private readonly HashSet<uint> clockViewers = [];
     private int clockCaption = -1, clockStart = -1, clockSeconds, nextClockTick;
     private bool clockBound;
+    private int queuedObjectiveFrame, objectiveQueuedAt = -1;
     private readonly ClockWire clockWire = new();
 
     // Keep the question addressable after the button pedestal finishes rising.
@@ -112,6 +113,74 @@ public sealed partial class ZeLmsFixPlugin
                             info.TransmitEntities.Remove(p);
         });
         RegisterListener<Listeners.OnServerPostEntityThink>(UpdateCountdownTitles);
+        LoadSupportObjectiveClearGuards();
+    }
+
+    private void LoadSupportObjectiveClearGuards()
+    {
+        var redirected = new Dictionary<nint, (nint Connection, EntityIOTargetType_t Type, uint Target)>();
+        HookClear("func_button", "OnPressed");
+        HookClear("logic_relay", "OnTrigger");
+
+        void HookClear(string className, string outputName)
+        {
+            RegisterOutput(className, outputName, (output, _, _, caller, _, _) =>
+            {
+                if (!HasObjectiveOverlay || caller is not { IsValid: true })
+                    return HookResult.Continue;
+                var name = caller.Entity?.Name;
+                if (name is not ("stage_5_lower_door_button_1" or "stage_5_lower_door_button_5" or
+                    "stage_5_lower_door_button_7" or "stage_5_lower_reinforcements_die" or
+                    "stage_5_lower_reinforcements_die4" or "stage_5_lower_reinforcements_die6"))
+                    return HookResult.Continue;
+
+                int frame = (name, caller.As<CBaseEntity>().UniqueHammerID) switch
+                {
+                    ("stage_5_lower_door_button_1", "915") or ("stage_5_lower_reinforcements_die", "917") => 10,
+                    ("stage_5_lower_door_button_5", "926") or ("stage_5_lower_reinforcements_die4", "928") => 8,
+                    ("stage_5_lower_door_button_7", "937") or ("stage_5_lower_reinforcements_die6", "939") => 9,
+                    _ => -1
+                };
+                int selected = objectiveQueuedAt >= 0 && Server.TickCount - objectiveQueuedAt <= 2
+                    ? queuedObjectiveFrame : (int)clockSources[ObjectiveIndex]!.Value!.AlphaScale;
+                if (frame < 0 || frame == selected)
+                    return HookResult.Continue;
+
+                for (var link = output.Connections; link is { Handle: not 0 }; link = link.Next)
+                {
+                    var desc = new EntityIOConnectionDesc_t(link.Handle);
+                    if (desc.TargetDesc != ClockEffects[ObjectiveIndex].Name ||
+                        !string.Equals(desc.TargetInput, "FireUser4", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    // Redirect just this clear while the engine dispatches the door or timeout output.
+                    // A one-shot timeout clear is consumed by this dispatch.
+                    // Only a reusable door connection can be restored after the output.
+                    if (desc.TimesToFire != 1)
+                        redirected[output.Handle] = (link.Handle, desc.TargetType, desc.Target.Raw);
+                    desc.TargetType = EntityIOTargetType_t.ENTITY_IO_TARGET_EHANDLE;
+                    desc.Target.Raw = uint.MaxValue;
+                    break;
+                }
+                return HookResult.Continue;
+            });
+            RegisterOutput(className, outputName, (output, _, _, _, _, _) =>
+            {
+                if (!redirected.Remove(output.Handle, out var original))
+                    return HookResult.Continue;
+
+                // A one-shot connection may already have been removed by the engine.
+                for (var link = output.Connections; link is { Handle: not 0 }; link = link.Next)
+                {
+                    if (link.Handle != original.Connection) continue;
+                    var desc = new EntityIOConnectionDesc_t(link.Handle);
+                    desc.Target.Raw = original.Target;
+                    desc.TargetType = original.Type;
+                    break;
+                }
+                return HookResult.Continue;
+            }, HookMode.Post);
+        }
     }
 
     private void BindCountdownTitles()
@@ -159,6 +228,7 @@ public sealed partial class ZeLmsFixPlugin
     {
         choiceSlot = -1;
         choiceViewers.Clear();
+        objectiveQueuedAt = -1;
         clockBound = false;
         CancelClock();
         Array.Clear(clockSources);

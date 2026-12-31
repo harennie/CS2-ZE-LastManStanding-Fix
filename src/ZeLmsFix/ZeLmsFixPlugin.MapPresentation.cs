@@ -340,10 +340,19 @@ public sealed partial class ZeLmsFixPlugin
         for (int i = 0; i < ObjectiveText.Length; i++)
         {
             string message = ObjectiveText[i];
+            int frame = i;
             RegisterOutput("logic_case", $"OnCase{i + 1:00}", (_, _, _, caller, _, _) =>
             {
-                if (Server.MapName == Map && !HasObjectiveOverlay && caller?.Entity?.Name == ObjectiveCase)
-                    ChangeHint(objectiveHint, message);
+                if (Server.MapName == Map && caller?.Entity?.Name == ObjectiveCase)
+                {
+                    if (HasObjectiveOverlay && caller.As<CBaseEntity>().UniqueHammerID == "13238")
+                    {
+                        queuedObjectiveFrame = frame;
+                        objectiveQueuedAt = Server.TickCount;
+                    }
+                    else if (!HasObjectiveOverlay)
+                        ChangeHint(objectiveHint, message);
+                }
                 return HookResult.Continue;
             }, HookMode.Pre);
         }
