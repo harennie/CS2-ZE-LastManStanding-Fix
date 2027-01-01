@@ -39,7 +39,7 @@ public sealed partial class ZeLmsFixPlugin
                 MakeAlexCameraPassable();
 
             foreach (var box in Utilities.FindAllEntitiesByDesignerName<CBaseModelEntity>("func_physbox"))
-                if (box.IsValid && IsSoldierOrMechHitbox(box.Entity?.Name))
+                if (box.IsValid && (IsSoldierOrMechHitbox(box.Entity?.Name) || IsDogSupplyBox(box)))
                     ConfigureArtifactBox(new CHandle<CBaseModelEntity>(box.EntityHandle.Raw));
         }
 
@@ -74,7 +74,7 @@ public sealed partial class ZeLmsFixPlugin
                 entity.AcceptInput("AddOutput", value: $"OnUser1>Weapon_PortalGun_Portal_{side}_Destination>Kill>>0>1");
                 return;
             }
-            if (entity.DesignerName == "func_physbox" && IsPassableArtifactBox(entity.Entity?.Name))
+            if (entity.DesignerName == "func_physbox" && IsPassableArtifactBox(entity))
             {
                 var handle = new CHandle<CBaseModelEntity>(entity.EntityHandle.Raw);
                 Server.NextFrame(() => ConfigureArtifactBox(handle));
@@ -106,7 +106,7 @@ public sealed partial class ZeLmsFixPlugin
             // A freshly spawned physics body can hit a player before its next-frame filter refresh.
             return Server.MapName == Map && (damage.BitsDamageType & DamageTypes_t.DMG_CRUSH) != 0 &&
                 damage.Inflictor.Value is { IsValid: true, DesignerName: "func_physbox" } source &&
-                IsPassableArtifactBox(source.Entity?.Name)
+                IsPassableArtifactBox(source)
                     ? HookResult.Handled : HookResult.Continue;
         });
         RegisterListener<Listeners.OnEntityTakeDamagePre>((target, damage) =>
@@ -321,9 +321,15 @@ public sealed partial class ZeLmsFixPlugin
             bridge + "_ladder" or bridge + "1_ladder" or bridge + "2_ladder" or bridge + "3_ladder";
     }
 
-    private static bool IsPassableArtifactBox(string? name) =>
-        name is AlmaBody or "Zombie_Item_Predator_Health" || MatchesSpawnedName(name, SummonerGate) ||
-        IsSoldierOrMechHitbox(name);
+    private static bool IsDogSupplyBox(CEntityInstance box) =>
+        box.Entity?.Name == "stage_x_box_phy" && box.As<CBaseEntity>().UniqueHammerID == "13724";
+
+    private static bool IsPassableArtifactBox(CEntityInstance box)
+    {
+        var name = box.Entity?.Name;
+        return name is AlmaBody or "Zombie_Item_Predator_Health" || MatchesSpawnedName(name, SummonerGate) ||
+            IsSoldierOrMechHitbox(name) || IsDogSupplyBox(box);
+    }
 
     private static bool IsSoldierOrMechHitbox(string? name) =>
         name is "Human_Item_Mech_Body" or "Human_Item_Mech_Left_Arm" or "Human_Item_Mech_RightArm" ||
@@ -332,19 +338,29 @@ public sealed partial class ZeLmsFixPlugin
     private void ConfigureArtifactBox(CHandle<CBaseModelEntity> handle)
     {
         if (!loaded || Server.MapName != Map || handle.Value is not { IsValid: true } box ||
-            !IsPassableArtifactBox(box.Entity?.Name))
+            !IsPassableArtifactBox(box))
             return;
 
-        MakePhysBoxPassable(box);
+        // The drop hull only needs to collide with the world, not to receive hits.
+        bool cargo = IsDogSupplyBox(box);
+        MakePhysBoxPassable(box, cargo ? 0x3004C0UL : 0x3004C1UL);
+        // The stage 5 cargo skin has its own solid hull even though the map specifies solid 0.
+        if (cargo && SuitChild(box.CBodyComponent?.SceneNode, "prop_dynamic", "stage_5_box")?.Owner
+            ?.As<CBaseModelEntity>() is { UniqueHammerID: "13726" } model)
+        {
+            model.Collision.SolidType = SolidType_t.SOLID_NONE;
+            model.AcceptInput("SetEnableCollisions", value: "0");
+            Utilities.SetStateChanged(model, "CBaseModelEntity", "m_Collision");
+        }
     }
 
-    private static void MakePhysBoxPassable(CBaseModelEntity box)
+    private static void MakePhysBoxPassable(CBaseModelEntity box, ulong interactsAs = 0x3004C1)
     {
         // Keep world collision, damage boxes and child triggers without blocking players.
         var collision = box.Collision;
         collision.CollisionGroup = collision.CollisionAttribute.CollisionGroup =
             (byte)CollisionGroup.COLLISION_GROUP_DEBRIS;
-        collision.CollisionAttribute.InteractsAs = 0x3004C1;
+        collision.CollisionAttribute.InteractsAs = interactsAs;
         Utilities.SetStateChanged(box, "CBaseModelEntity", "m_Collision");
         box.AcceptInput("SetEnableCollisions", value: "0");
         box.AcceptInput("SetEnableCollisions", value: "1");

@@ -11,6 +11,7 @@
   "TurretDamageAndSweep": true,
   "TurretRecallDelay": true,
   "HideTurretFlash": true,
+  "PortalGunOffset": true,
   "AlexContainerProtection": true,
   "RescueFlightPath": true,
   "GateAntiCrush": true,

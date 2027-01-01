@@ -35,9 +35,9 @@ game/csgo/addons/counterstrikesharp/plugins/ZeLmsFix/ZeLmsFix.dll
 
 `game/csgo/addons/counterstrikesharp/configs/plugins/ZeLmsFix/ZeLmsFix.json`
 
-CounterStrikeSharp creates this file on first load. Options default to `true`. Set `EnableCustomizations` to `false` for the map's behavior on the [18 listed options](CUSTOMIZATIONS.md). Other fixes stay enabled. [Default JSON](ZeLmsFix.example.json)
+CounterStrikeSharp creates this file on first load. Options default to `true`. Set `EnableCustomizations` to `false` for the map's behavior on the [19 listed options](CUSTOMIZATIONS.md). Other fixes stay enabled. [Default JSON](ZeLmsFix.example.json)
 
-首次加载自动生成配置。默认全开。将 `EnableCustomizations` 设为 `false` 可关闭[清单中的 18 项定制](CUSTOMIZATIONS.md)，其他修复照常生效。两版共用配置格式。修改后重启并重新载入地图，或按清单中的换图步骤生效。安装包仅含 DLL，更新时保留已有配置。[默认配置示例](ZeLmsFix.example.json)
+首次加载自动生成配置。默认全开。将 `EnableCustomizations` 设为 `false` 可关闭[清单中的 19 项定制](CUSTOMIZATIONS.md)，其他修复照常生效。两版共用配置格式。修改后重启并重新载入地图，或按清单中的换图步骤生效。安装包仅含 DLL，更新时保留已有配置。[默认配置示例](ZeLmsFix.example.json)
 
 <a id="compatibility"></a>
 ## Compatibility / 兼容范围
