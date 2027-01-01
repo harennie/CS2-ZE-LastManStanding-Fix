@@ -56,10 +56,13 @@ public sealed partial class ZeLmsFixPlugin
             if (FindEntity("func_tracktrain", RewardTruck, ref truck) is { AbsOrigin.Y: > -8208 } train)
                 UpdateRewardTruck(train.As<CBaseModelEntity>());
         }
-        RegisterOutput("func_door", "OnBlockedClosing", OnGateBlocked);
-        RegisterOutput("func_door", "OnBlockedOpening", OnGateBlocked);
-        RegisterListener<Listeners.OnTick>(UpdateHeldGates);
-        RegisterListener<Listeners.OnMapEnd>(heldGates.Clear);
+        if (Options?.GateAntiCrush == true)
+        {
+            RegisterOutput("func_door", "OnBlockedClosing", OnGateBlocked);
+            RegisterOutput("func_door", "OnBlockedOpening", OnGateBlocked);
+            RegisterListener<Listeners.OnTick>(UpdateHeldGates);
+            RegisterListener<Listeners.OnMapEnd>(heldGates.Clear);
+        }
         // CS2Fixes loads its global cfg after OnMapStart. Auto2 reads Level_Counter on this output.
         RegisterOutput("logic_relay", "OnSpawn", (_, _, _, caller, _, _) =>
         {
@@ -172,7 +175,7 @@ public sealed partial class ZeLmsFixPlugin
             };
             if (caller.Entity?.Name == "Supreme_Trigger")
                 replayAfterCredits = true;
-            if (caller.Entity?.Name == "stage_x_end_rescue_helicopter")
+            if (Options?.RescueFlightPath == true && caller.Entity?.Name == "stage_x_end_rescue_helicopter")
             {
                 // Climb beside the raised warhead. Account for the train stopping short of node 4.
                 CHandle<CBaseEntity>? node = null;
@@ -198,12 +201,12 @@ public sealed partial class ZeLmsFixPlugin
         RegisterOutput("logic_case", "OnCase09", (_, _, _, caller, _, _) =>
         {
             if (caller?.Entity?.Name == "stage_positioner_teleport" && Server.MapName == Map)
-                alexSpawnActive = true;
+                alexSpawnActive = Options?.AlexContainerProtection == true;
             return HookResult.Continue;
         }, HookMode.Pre);
         RegisterListener<Listeners.OnPlayerTakeDamagePre>((pawn, damage) =>
         {
-            if ((damage.BitsDamageType & DamageTypes_t.DMG_CRUSH) != 0 &&
+            if (Options?.LiftAntiCrush == true && (damage.BitsDamageType & DamageTypes_t.DMG_CRUSH) != 0 &&
                 (damage.DamageFlags & TakeDamageFlags_t.DFLAG_FORCE_DEATH) == 0 &&
                 pawn is { IsValid: true, LifeState: 0 } && Server.MapName == Map &&
                 damage.Inflictor.Value is { IsValid: true, DesignerName: "func_door" } door &&

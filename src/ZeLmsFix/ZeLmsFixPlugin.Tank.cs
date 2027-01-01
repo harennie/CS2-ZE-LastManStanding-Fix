@@ -86,7 +86,7 @@ public sealed partial class ZeLmsFixPlugin
 
     private void EndTankRide()
     {
-        if (tankUpright?.Value is { IsValid: true } controller)
+        if (Options?.TankTerrainAssist == true && tankUpright?.Value is { IsValid: true } controller)
         {
             controller.As<CKeepUpright>().AngularLimit = originalTankLimit;
             controller.AcceptInput(tankRamp?.Value?.As<CLogicBranch>().InValue == true ? "TurnOff" : "TurnOn");
@@ -113,6 +113,7 @@ public sealed partial class ZeLmsFixPlugin
         bool driving = tankDirection != 0 && tankMeasure?.Value?.As<CLogicMeasureMovement>().MeasureTarget.Value?.Entity?.Name == "v_destination1";
         bool hillside = FollowOuterSlope(hull, pos, angles.Y, driving, side < OuterBankLimit && slope < 45);
         ramp |= hillside;
+        if (Options?.TankTerrainAssist != true) return;
         if (tankUpright?.Value is { IsValid: true } controller)
         {
             var upright = controller.As<CKeepUpright>();
@@ -179,7 +180,7 @@ public sealed partial class ZeLmsFixPlugin
         if (caller?.Entity?.Name != TankDriverUi || Server.MapName != Map)
             return HookResult.Continue;
 
-        if (name is "OnCase12" or "OnCase14")
+        if (Options?.TankDrive67 == true && name is "OnCase12" or "OnCase14")
         {
             CHandle<CBaseEntity>? steering = null;
             if (FindEntity("phys_thruster", "v_x1", ref steering) is not { UniqueHammerID: "13865" } thruster)
@@ -209,9 +210,10 @@ public sealed partial class ZeLmsFixPlugin
                 FindEntity("phys_keepupright", "tankkeepupright", ref tankUpright)?.As<CKeepUpright>() is { } upright)
             {
                 originalTankLimit = upright.AngularLimit;
-                upright.AngularLimit = 40;
+                if (Options?.TankTerrainAssist == true)
+                    upright.AngularLimit = 40;
                 FindEntity("logic_branch", "tankonramp", ref tankRamp);
-                if (FindEntity("trigger_multiple", "stage_5_top_speed_up", ref tankOuterField) != null)
+                if (FindEntity("trigger_multiple", "stage_5_top_speed_up", ref tankOuterField) != null && Options?.TankDrive67 == true)
                     FindEntity("phys_thruster", "v_y1", ref tankDrive);
             }
         }
@@ -269,7 +271,8 @@ public sealed partial class ZeLmsFixPlugin
             "OnCase16", "OnCase21", "OnCase23" })
             RegisterOutput("logic_case", key, OnTankKey);
         RegisterOutput("math_counter", "OutValue", OnTankSelection);
-        RegisterListener<Listeners.OnTick>(AssistTank);
+        if (Options is { TankDrive67: true } or { TankTerrainAssist: true })
+            RegisterListener<Listeners.OnTick>(AssistTank);
         RegisterListener<Listeners.OnMapEnd>(EndTankRide);
 
         // Stage 5 parks the tank two seconds after the east door opens, even if a driver boarded early.

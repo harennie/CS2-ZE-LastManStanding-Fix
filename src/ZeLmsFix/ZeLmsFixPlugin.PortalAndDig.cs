@@ -43,7 +43,8 @@ public sealed partial class ZeLmsFixPlugin
                     ConfigureArtifactBox(new CHandle<CBaseModelEntity>(box.EntityHandle.Raw));
         }
 
-        RegisterListener<Listeners.OnTick>(FollowSummonerPortalFaces);
+        if (Options?.SummonerGateVisuals == true)
+            RegisterListener<Listeners.OnTick>(FollowSummonerPortalFaces);
         RegisterListener<Listeners.OnEntitySpawned>(entity =>
         {
             if (entity is not { IsValid: true, DesignerName: "func_physbox" or "info_particle_system" or "math_counter" } ||
@@ -78,7 +79,7 @@ public sealed partial class ZeLmsFixPlugin
                 var handle = new CHandle<CBaseModelEntity>(entity.EntityHandle.Raw);
                 Server.NextFrame(() => ConfigureArtifactBox(handle));
             }
-            else if (entity.DesignerName == "info_particle_system" &&
+            else if (Options?.SummonerGateVisuals == true && entity.DesignerName == "info_particle_system" &&
                      MatchesSpawnedName(entity.Entity?.Name, SummonerGateParticle))
             {
                 var handle = new CHandle<CParticleSystem>(entity.EntityHandle.Raw);
@@ -174,7 +175,7 @@ public sealed partial class ZeLmsFixPlugin
         }, HookMode.Pre);
         RegisterEventHandler<EventPlayerDeath>((ev, _) =>
         {
-            if (Server.MapName != Map || ev.Userid?.PlayerPawn.Value is not { IsValid: true, AbsOrigin: { } pos } pawn ||
+            if (Options?.SummonerDeathGates != true || Server.MapName != Map || ev.Userid?.PlayerPawn.Value is not { IsValid: true, AbsOrigin: { } pos } pawn ||
                 (summonerOwner != pawn.EntityHandle.Raw && pawn.Entity?.Name != "zombie_summoner"))
                 return HookResult.Continue;
             summonerOwner = null;
@@ -193,7 +194,7 @@ public sealed partial class ZeLmsFixPlugin
 
         // This output only kills all summoner triggers. Keep the separate OnStartTouch evacuation I/O.
         RegisterOutput("trigger_once", "OnTrigger", (_, _, _, caller, _, _) =>
-            caller?.Entity?.Name == "stage_2_end_trigger" && Server.MapName == Map
+            Options?.SummonerStageCleanup == true && caller?.Entity?.Name == "stage_2_end_trigger" && Server.MapName == Map
                 ? HookResult.Handled : HookResult.Continue, HookMode.Pre);
         RegisterOutput("func_tracktrain", "OnUser1", (_, _, _, caller, _, _) =>
         {
@@ -201,7 +202,8 @@ public sealed partial class ZeLmsFixPlugin
             if (caller?.Entity?.Name == "stage_x2_escape_vehicle" && Server.MapName == Map)
             {
                 MakeAlexCameraPassable();
-                ClearSummonerGates();
+                if (Options?.SummonerStageCleanup == true)
+                    ClearSummonerGates();
             }
             return HookResult.Continue;
         }, HookMode.Pre);
@@ -209,7 +211,7 @@ public sealed partial class ZeLmsFixPlugin
         {
             if (caller?.Entity?.Name != "stage_5_last_man_detect" || Server.MapName != Map)
                 return HookResult.Continue;
-            if (coreDestroyed)
+            if (Options?.SummonerStageCleanup == true && coreDestroyed)
                 ClearSummonerGates();
             if (activator is { IsValid: true, DesignerName: "player" })
             {

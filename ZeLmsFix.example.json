@@ -1,0 +1,22 @@
+{
+  "EnableCustomizations": true,
+  "TankDrive91": true,
+  "TankDrive67": true,
+  "TankTerrainAssist": true,
+  "SummonerDeathGates": true,
+  "SummonerStageCleanup": true,
+  "SummonerGateVisuals": true,
+  "PredatorJumpBoost": true,
+  "ShockwaveBoost": true,
+  "TurretDamageAndSweep": true,
+  "TurretRecallDelay": true,
+  "HideTurretFlash": true,
+  "AlexContainerProtection": true,
+  "RescueFlightPath": true,
+  "GateAntiCrush": true,
+  "LiftAntiCrush": true,
+  "DimSelectionBlast": true,
+  "DimEndingPulses": true,
+  "BlueCoreEffect": true,
+  "ConfigVersion": 1
+}

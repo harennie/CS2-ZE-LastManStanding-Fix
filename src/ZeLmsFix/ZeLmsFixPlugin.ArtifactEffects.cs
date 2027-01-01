@@ -165,7 +165,7 @@ public sealed partial class ZeLmsFixPlugin
         RegisterOutput("logic_compare", "OnLessThan", (_, _, activator, caller, _, _) =>
         {
             // Queue after the map's 400 impulse, leaving its jump cooldown and animation intact.
-            if (caller?.Entity?.Name == "Zombie_Item_Predator_Jump" && Server.MapName == Map &&
+            if (Options?.PredatorJumpBoost == true && caller?.Entity?.Name == "Zombie_Item_Predator_Jump" && Server.MapName == Map &&
                 activator is { IsValid: true, DesignerName: "player" })
                 activator.AddEntityIOEvent("KeyValues", activator, caller, "basevelocity 0 0 600");
             return HookResult.Continue;
@@ -230,9 +230,9 @@ public sealed partial class ZeLmsFixPlugin
             return HookResult.Handled;
         }, HookMode.Pre);
 
-        static void SetShockwaveSpeed(CEntityInstance push)
+        void SetShockwaveSpeed(CEntityInstance push)
         {
-            if (push.Entity?.Name == "Zombie_Item_Shockwave_Push" && Server.MapName == Map)
+            if (Options?.ShockwaveBoost == true && push.Entity?.Name == "Zombie_Item_Shockwave_Push" && Server.MapName == Map)
                 push.As<CTriggerPush>().Speed = 750;
         }
 
