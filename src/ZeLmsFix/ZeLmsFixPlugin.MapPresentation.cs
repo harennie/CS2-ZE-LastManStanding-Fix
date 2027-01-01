@@ -12,12 +12,9 @@ public sealed partial class ZeLmsFixPlugin
     private const string BlueTitleEffect = "particles/overlays/core/core2.vpcf";
     private const string ModeTitleEffect = "particles/overlays/sextreme/sextreme.vpcf";
     private const string FinishTitleEffect = "particles/overlays/stage_complete/stagecomplete.vpcf";
-    private const string Objective = "Global_GameText_Objective";
     private const string ObjectiveCase = "gametext_objective_case";
-    private const string EndHint = "stage_5_end_hint";
     private const string CrateModel = "Item_Item_Crate_Model_2";
     private const string CrateChute = "Item_Item_Crate_Model_1";
-    private const string InnerCoreText = "前进并跳入内核";
     private static readonly string[] CoreParticles =
     [
         "particles/lms_particles_new/custom_particle_048.vpcf",
@@ -39,21 +36,12 @@ public sealed partial class ZeLmsFixPlugin
         "particles/lms_particles_new/custom_particle_073.vpcf"
     ];
 
-    private static readonly string[] ObjectiveText =
-    [
-        "启动核心发电机", "启动发电机", "启动核弹", "前往核心发电机", "击败首领", "前往刀片工厂",
-        "前往基因实验室", "前往能源室", "东侧增援抵达", "南侧增援抵达", "西侧增援抵达",
-        "同步东侧发电机", "同步北侧发电机", "同步南侧发电机", "同步西侧发电机", "前往武器库"
-    ];
-
-    private CHandle<CEnvHudHint>? objectiveHint;
     private bool generatorObjectivesClosed;
     private enum TitleKind { Stage, Core, Mode, Finish }
     private readonly Dictionary<TitleKind, CHandle<CParticleSystem>> titles = [];
-    private CHandle<CEnvHudHint>? stageFiveHint;
     private CHandle<CBaseEntity>? chargeZone;
     private CHandle<CBaseEntity>? chargeHint;
-    private bool innerCoreHintShown;
+    private bool blueCoreReplaced;
     private string? activeCoreBlast;
     private readonly List<(CHandle<CBaseEntity> Crate, CHandle<CBaseModelEntity> Canopy, CHandle<CBeam>?[] Lines)> airborneCanopies = [];
 
@@ -88,22 +76,15 @@ public sealed partial class ZeLmsFixPlugin
         });
         RegisterEventHandler<EventRoundStart>((_, _) =>
         {
-            innerCoreHintShown = false;
+            blueCoreReplaced = false;
             generatorObjectivesClosed = false;
             activeCoreBlast = null;
-            if (Server.MapName == Map)
-                Server.NextFrame(() =>
-                {
-                    if (!HasObjectiveOverlay) EnsureMapHint(Objective, ref objectiveHint);
-                });
             return HookResult.Continue;
         });
         RegisterListener<Listeners.OnMapEnd>(() =>
         {
-            objectiveHint = null;
             generatorObjectivesClosed = false;
             titles.Clear();
-            stageFiveHint = null;
             chargeZone = null;
             chargeHint = null;
             activeCoreBlast = null;
@@ -125,11 +106,9 @@ public sealed partial class ZeLmsFixPlugin
 
             switch (caller.Entity?.Name)
             {
-                case "Stage_Start_Stage_5":
-                    Server.NextFrame(() => EnsureMapHint(EndHint, ref stageFiveHint));
-                    break;
                 case "stage_5_core_destroyed":
-                    DimCoreBlast(true);
+                    if (Options?.DimSelectionBlast == true)
+                        DimCoreBlast(true);
                     if (caller.As<CBaseEntity>().UniqueHammerID == "439")
                         EndGeneratorObjectives();
                     break;
@@ -173,13 +152,13 @@ public sealed partial class ZeLmsFixPlugin
         });
         RegisterOutput("trigger_once", "OnStartTouch", (_, _, _, caller, _, _) =>
         {
-            if (caller?.Entity?.Name == "stage_5_nuke_inmuzer1" && Server.MapName == Map)
+            if (Options?.DimEndingPulses == true && caller?.Entity?.Name == "stage_5_nuke_inmuzer1" && Server.MapName == Map)
                 DimCoreBlast(false);
             return HookResult.Continue;
         }, HookMode.Pre);
         RegisterOutput("point_soundevent", "OnUser1", (_, _, activator, caller, _, _) =>
         {
-            if (caller?.Entity?.Name != "Global_Sound_Core_Broken" || Server.MapName != Map)
+            if (Options?.DimSelectionBlast != true || caller?.Entity?.Name != "Global_Sound_Core_Broken" || Server.MapName != Map)
                 return HookResult.Continue;
 
             // Hammer 4026 also queues a separate fade_nuke 2.5 s after the final hit.
@@ -208,6 +187,7 @@ public sealed partial class ZeLmsFixPlugin
                 return HookResult.Handled;
             }
 
+            if (Options?.DimEndingPulses != true) return HookResult.Continue;
             bool redPulse = name == "stage_5_core_light_2_end_bad";
             bool pulse = redPulse || name is "stage_5_core_light" or "stage_5_core_light_2";
             if (!pulse && name != BlueBlast)
@@ -351,9 +331,8 @@ public sealed partial class ZeLmsFixPlugin
                 return HookResult.Continue;
             });
         }
-        for (int i = 0; i < ObjectiveText.Length; i++)
+        for (int i = 0; i < 16; i++)
         {
-            string message = ObjectiveText[i];
             int frame = i;
             RegisterOutput("logic_case", $"OnCase{i + 1:00}", (_, _, _, caller, _, _) =>
             {
@@ -370,31 +349,10 @@ public sealed partial class ZeLmsFixPlugin
                         queuedObjectiveFrame = frame;
                         objectiveQueuedAt = Server.TickCount;
                     }
-                    else if (!HasObjectiveOverlay)
-                        ChangeHint(objectiveHint, message);
                 }
                 return HookResult.Continue;
             }, HookMode.Pre);
         }
-
-        RegisterOutput("env_hudhint", "OnUser1", (_, _, _, caller, _, _) =>
-        {
-            if (Server.MapName == Map && !HasObjectiveOverlay && caller?.EntityHandle.Raw == objectiveHint?.Raw)
-                ShowCurrentHint(objectiveHint);
-            return HookResult.Continue;
-        }, HookMode.Pre);
-        RegisterOutput("env_hudhint", "OnUser4", (_, _, _, caller, _, _) =>
-        {
-            if (Server.MapName == Map && !HasObjectiveOverlay && caller?.EntityHandle.Raw == objectiveHint?.Raw)
-                ChangeHint(objectiveHint, "");
-            return HookResult.Continue;
-        }, HookMode.Pre);
-
-        HookEndHint("func_door_rotating", "OnOpen", "stage_x_bridge_to_core_2", "登上核心塔");
-        HookEndHint("logic_relay", "OnTrigger", "stage_5_top_relay_core_working", "守住阵地");
-        HookEndHint("filter_activator_team", "OnUser1", "stage_5_core_column_end_button_blue", "向下前往核心");
-        HookEndHint("filter_activator_team", "OnPass", "stage_5_core_column_end_button_red", "守住阵地，活下来");
-        HookEndHint("filter_activator_team", "OnPass", "stage_5_button_filter", "");
 
         RegisterOutput("trigger_multiple", "OnStartTouch", (_, _, activator, caller, _, _) =>
         {
@@ -404,34 +362,13 @@ public sealed partial class ZeLmsFixPlugin
             if (caller?.Entity?.Name == "corecountdowntrigger" && MergeJuggerCharge(activator))
                 return HookResult.Handled;
 
-            if (caller?.Entity?.Name == "stage_5_core_end_button" && !innerCoreHintShown)
+            if (Options?.BlueCoreEffect == true && caller?.Entity?.Name == "stage_5_core_end_button" && !blueCoreReplaced)
             {
-                innerCoreHintShown = true;
+                blueCoreReplaced = true;
                 ReplaceCoreParticles();
-                var handle = stageFiveHint;
-                ChangeHint(handle, InnerCoreText);
-                AddTimer(10f, () =>
-                {
-                    if (loaded && Server.MapName == Map && handle?.Value is { IsValid: true, Message: InnerCoreText })
-                        ChangeHint(handle, "");
-                }, TimerFlags.STOP_ON_MAPCHANGE);
             }
-            else if (caller?.Entity?.Name == "stage_5_helper" &&
-                     stageFiveHint?.Value is { IsValid: true } hint &&
-                     activator is { IsValid: true, DesignerName: "player" } && !string.IsNullOrWhiteSpace(hint.Message))
-                hint.AcceptInput("ShowHudHint", activator, hint);
             return HookResult.Continue;
         }, HookMode.Pre);
-
-        foreach (string output in new[] { "OnUser2", "OnUser3" })
-        {
-            RegisterOutput("env_hudhint", output, (_, _, _, caller, _, _) =>
-            {
-                if (Server.MapName == Map && caller?.EntityHandle.Raw == stageFiveHint?.Raw)
-                    ShowCurrentHint(stageFiveHint);
-                return HookResult.Continue;
-            }, HookMode.Pre);
-        }
 
         RegisterListener<Listeners.OnEntitySpawned>(entity =>
         {
@@ -613,23 +550,6 @@ public sealed partial class ZeLmsFixPlugin
             glow.AcceptInput("DestroyImmediately");
             glow.AcceptInput("Stop");
         }
-
-        if (objectiveHint?.Value is { IsValid: true } hint &&
-            IsGeneratorObjective(Array.IndexOf(ObjectiveText, hint.Message)))
-        {
-            hint.Message = "";
-            SendHint(hint, "HideHudHint");
-        }
-    }
-
-    private void HookEndHint(string classname, string output, string source, string text)
-    {
-        RegisterOutput(classname, output, (_, _, _, caller, _, _) =>
-        {
-            if (Server.MapName == Map && caller?.Entity?.Name == source)
-                ChangeHint(stageFiveHint, text);
-            return HookResult.Continue;
-        }, HookMode.Pre);
     }
 
     private void EnsureMapHint(string name, ref CHandle<CEnvHudHint>? handle)
@@ -646,37 +566,6 @@ public sealed partial class ZeLmsFixPlugin
         hint.DispatchSpawn(keys);
         if (hint.IsValid)
             handle = new(hint.EntityHandle.Raw);
-    }
-
-    private void ChangeHint(CHandle<CEnvHudHint>? handle, string message)
-    {
-        Server.NextFrame(() =>
-        {
-            if (!loaded || Server.MapName != Map || handle?.Value is not { IsValid: true } hint)
-                return;
-
-            hint.Message = message;
-            if (message.Length > 0)
-                ShowCurrentHint(handle);
-            else
-                SendHint(hint, "HideHudHint");
-        });
-    }
-
-    private static void ShowCurrentHint(CHandle<CEnvHudHint>? handle)
-    {
-        if (handle?.Value is { IsValid: true } hint && !string.IsNullOrWhiteSpace(hint.Message))
-            SendHint(hint, "ShowHudHint");
-    }
-
-    private static void SendHint(CEnvHudHint hint, string input)
-    {
-        foreach (var player in Utilities.GetPlayers())
-        {
-            if (player is { PawnIsAlive: true, TeamNum: (byte)CsTeam.CounterTerrorist } &&
-                player.PlayerPawn.Value is { IsValid: true } pawn)
-                hint.AcceptInput(input, pawn, hint);
-        }
     }
 
     private void RestoreCrateCanopy(CHandle<CBaseEntity> handle, bool existingOnly = false)

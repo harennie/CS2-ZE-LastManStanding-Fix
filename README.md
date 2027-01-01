@@ -4,7 +4,7 @@
 
 Fixes stage progression, items, vehicles, collisions and map HUDs. Both editions also include gameplay and visual changes. See [Customizations / 非必要改动](CUSTOMIZATIONS.md) and [Fixes / 故障修复](FIXES.md) before installing.
 
-两版都包含关卡、神器、载具、碰撞和 HUD 修复，也都保留了玩法调整与额外提示。**请先看[非必要改动清单](CUSTOMIZATIONS.md)**，尤其是巫师留门、铁血强化跳、Push 狗、女鬼缴械、哨戒炮台和第五关传送。各项随插件启用，没有单独开关。
+两版都包含关卡、神器、载具、碰撞和 HUD 修复，也都保留了玩法调整与额外提示。**请先看[非必要改动清单](CUSTOMIZATIONS.md)**，尤其是巫师留门、铁血强化跳、Push 狗、女鬼缴械、哨戒炮台和第五关传送。可选改动默认开启，可用总开关或逐项关闭。
 
 | Download / 下载 | Tank controls / 坦克驾驶 | Source / 源码 |
 | --- | --- | --- |
@@ -31,14 +31,22 @@ Fixes stage progression, items, vehicles, collisions and map HUDs. Both editions
 game/csgo/addons/counterstrikesharp/plugins/ZeLmsFix/ZeLmsFix.dll
 ```
 
+## Configuration / 配置
+
+`game/csgo/addons/counterstrikesharp/configs/plugins/ZeLmsFix/ZeLmsFix.json`
+
+CounterStrikeSharp creates this file on first load. Options default to `true`. Set `EnableCustomizations` to `false` for the map's behavior on the [18 listed options](CUSTOMIZATIONS.md). Other fixes stay enabled. [Default JSON](ZeLmsFix.example.json)
+
+首次加载自动生成配置。默认全开。将 `EnableCustomizations` 设为 `false` 可关闭[清单中的 18 项定制](CUSTOMIZATIONS.md)，其他修复照常生效。两版共用配置格式。修改后重启并重新载入地图，或按清单中的换图步骤生效。安装包仅含 DLL，更新时保留已有配置。[默认配置示例](ZeLmsFix.example.json)
+
 <a id="compatibility"></a>
 ## Compatibility / 兼容范围
 
 - **Map** · The plugin checks the exact map name. Entity names, Hammer IDs, assets and coordinates refer to Workshop item `3353304489`. Map updates can invalidate them. 普通版 LMS 不在适配范围。工坊更新后请在测试服复查选关、神器和结局。
 - **Stage migration** · On this map the plugin sets `cs2f_mapmigrations_20260922` to `1` if present. On unload or map end it restores the saved value if its override is still in effect. 缺少该变量时跳过处理，热身、选关与出生分流可能异常。无需单独写专图配置。
-- **Objectives, countdowns and red/blue title replacement** · These features depend on the exact Linux x64 binaries below, particle message ID `145` and matching map emitters. An API version alone cannot guarantee compatibility. If binding fails the plugin leaves native countdowns in place and uses the regular title path. A Chinese objective fallback is available. Digits may be missing and the question may overlap its answer. The other fixes do not require this particle binding.
-- **英文目标、倒计时和红蓝标题即时替换**依赖下列 Linux x64 库的精确版本、粒子消息编号与地图实体。库更新后即使插件加载成功，也可能退回中文目标、原图倒计时与普通标题流程，出现数字缺失或提问与结局短暂重叠。请保留[源码中的构建检查](src/ZeLmsFix/ZeLmsFixPlugin.Countdowns.cs#L353-L380)。更新后先在隔离环境验证。
-- The 16 objective overlays use the original English artwork on supported builds. Separate ending hints include Simplified Chinese. Some item HUDs share the map hint channel. 支持的构建使用原图 16 张英文目标图，独立结局提示含简体中文，部分 HUD 共用提示通道，其他插件或原图提示可能短暂覆盖它们。
+- **Objectives, countdowns and red/blue title replacement** · These features depend on the exact Linux x64 binaries below, particle message ID `145` and matching map emitters. An API version alone cannot guarantee compatibility. If binding fails the plugin leaves native countdowns in place and uses the regular title path. Objective overlays may be unavailable. Digits may be missing and the question may overlap its answer. The other fixes do not require this particle binding.
+- **英文目标、倒计时和红蓝标题即时替换**依赖下列 Linux x64 库的精确版本、粒子消息编号与地图实体。库更新后即使插件加载成功，也可能缺少目标提示，退回原图倒计时与普通标题流程，出现数字缺失或提问与结局短暂重叠。请保留[源码中的构建检查](src/ZeLmsFix/ZeLmsFixPlugin.Countdowns.cs#L353-L380)。更新后先在隔离环境验证。
+- The 16 objective overlays use the original English artwork on supported builds. Some item HUDs share the map hint channel. 支持的构建使用原图 16 张英文目标图，部分 HUD 共用提示通道，其他插件或原图提示可能短暂覆盖它们。
 
 | Linux x64 file / 文件 | SHA-256 |
 | --- | --- |

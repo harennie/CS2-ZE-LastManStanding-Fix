@@ -26,7 +26,8 @@ public sealed partial class ZeLmsFixPlugin
 
         RegisterListener<Listeners.OnMapEnd>(deployedTurretButtons.Clear);
         RegisterListener<Listeners.OnMapEnd>(scanningTurrets.Clear);
-        RegisterListener<Listeners.OnServerPostEntityThink>(SweepTurrets);
+        if (Options?.TurretDamageAndSweep == true)
+            RegisterListener<Listeners.OnServerPostEntityThink>(SweepTurrets);
         if (Server.MapName == Map)
             foreach (var hurt in Utilities.FindAllEntitiesByDesignerName<CTriggerHurt>("trigger_hurt"))
                 if (hurt.IsValid && hurt.Entity?.Name == TurretHurt)
@@ -39,7 +40,7 @@ public sealed partial class ZeLmsFixPlugin
         });
         RegisterListener<Listeners.OnEntitySpawned>(entity =>
         {
-            if (entity.DesignerName == "func_button" && entity.Entity?.Name == DeployedTurretButton &&
+            if (Options?.TurretRecallDelay == true && entity.DesignerName == "func_button" && entity.Entity?.Name == DeployedTurretButton &&
                 Server.MapName == Map)
                 deployedTurretButtons[entity.EntityHandle.Raw] = Stopwatch.GetTimestamp();
             else if (entity.DesignerName == "trigger_hurt" && entity.Entity?.Name == TurretHurt &&
@@ -49,7 +50,7 @@ public sealed partial class ZeLmsFixPlugin
         RegisterOutput("func_button", "OnPressed", OnDeployedTurretPressed, HookMode.Pre);
         RegisterListener<Listeners.OnPlayerTakeDamagePre>((pawn, damage) =>
         {
-            if (pawn.TeamNum == (byte)CsTeam.Terrorist &&
+            if (Options?.TurretDamageAndSweep == true && pawn.TeamNum == (byte)CsTeam.Terrorist &&
                 damage.Inflictor.Value is { IsValid: true, DesignerName: "trigger_hurt" } source &&
                 source.Entity?.Name == TurretHurt && Server.MapName == Map)
             {
@@ -63,7 +64,10 @@ public sealed partial class ZeLmsFixPlugin
     private void ConfigureTurret(CTriggerHurt hurt)
     {
         // trigger_hurt uses damage per second, applied in half-second pulses.
-        hurt.Damage = hurt.OriginalDamage = TurretHit * 2f;
+        if (Options?.TurretDamageAndSweep == true)
+            hurt.Damage = hurt.OriginalDamage = TurretHit * 2f;
+        else if (Options?.HideTurretFlash != true)
+            return;
         var handle = new CHandle<CTriggerHurt>(hurt.EntityHandle.Raw);
         Server.NextFrame(() => ConfigureDeployedTurret(handle));
     }
@@ -75,15 +79,28 @@ public sealed partial class ZeLmsFixPlugin
             node.PParent?.Owner is not { IsValid: true } model || model.Entity?.Name != TurretModel)
             return;
 
-        var head = SuitChild(node.PParent, "info_particle_system", TurretHead)?.Owner;
+        bool hideFlash = Options?.HideTurretFlash == true;
+        var head = SuitChild(node.PParent, hideFlash ? "info_particle_system" : "info_target", TurretHead)?.Owner;
         if (head == null)
         {
-            // Keep the muzzle flash out of the map's Start output and use its dormant entity to read yaw.
-            head = SuitChild(node, "info_particle_system", TurretFlash)?.Owner;
-            if (head == null)
-                return;
-            head.AcceptInput("KeyValues", value: $"targetname {TurretHead}");
-            head.AcceptInput("DestroyImmediately");
+            if (hideFlash)
+            {
+                head = SuitChild(node, "info_particle_system", TurretFlash)?.Owner;
+                if (head == null) return;
+                head.AcceptInput("KeyValues", value: $"targetname {TurretHead}");
+                head.AcceptInput("DestroyImmediately");
+                if (Options?.TurretDamageAndSweep != true) return;
+            }
+            else
+            {
+                // Read the attachment yaw without moving or renaming the live muzzle flash.
+                var marker = Utilities.CreateEntityByName<CBaseEntity>("info_target");
+                if (marker is not { IsValid: true }) return;
+                using var keys = new CEntityKeyValues();
+                keys.SetString("targetname", TurretHead);
+                marker.DispatchSpawn(keys);
+                head = marker;
+            }
             head.AcceptInput("SetParent", model, model, "!activator");
             head.AcceptInput("SetParentAttachment", model, model, "turret");
         }

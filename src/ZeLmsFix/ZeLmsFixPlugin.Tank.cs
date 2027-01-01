@@ -169,7 +169,7 @@ public sealed partial class ZeLmsFixPlugin
 
     private void EndTankRide()
     {
-        if (tankUpright?.Value is { IsValid: true } controller)
+        if (Options?.TankTerrainAssist == true && tankUpright?.Value is { IsValid: true } controller)
         {
             controller.As<CKeepUpright>().AngularLimit = originalTankLimit;
             controller.AcceptInput(tankRamp?.Value?.As<CLogicBranch>().InValue == true ? "TurnOff" : "TurnOn");
@@ -201,7 +201,7 @@ public sealed partial class ZeLmsFixPlugin
         bool far = tankMeasure?.Value?.As<CLogicMeasureMovement>().MeasureTarget.Value?.Entity?.Name == "v_destination1";
         bool driveTick = Server.TickCount % 2 == 0;
         int steer = tankLeft == tankRight ? 0 : tankLeft ? 1 : -1;
-        if (!far || (driveTick && tankTrail != null))
+        if (Options?.TankDrive91 == true && (!far || (driveTick && tankTrail != null)))
             SteerTank(side < 60 && slope < 60 ? steer : 0, angles.Y, far);
         if (!driveTick) return;
         bool ramp = tankRamp?.Value?.As<CLogicBranch>().InValue == true;
@@ -210,7 +210,9 @@ public sealed partial class ZeLmsFixPlugin
         var (sin, cos) = MathF.SinCos(angles.Y * MathF.PI / 180);
         bool hillside = OnOuterSlope(hull, pos, -sin, cos, throttle);
         ramp |= hillside;
-        DriveTank(pos, angles, -sin, cos, throttle, steer, far, ramp);
+        if (Options?.TankDrive91 == true)
+            DriveTank(pos, angles, -sin, cos, throttle, steer, far, ramp);
+        if (Options?.TankTerrainAssist != true) return;
         if (tankUpright?.Value is { IsValid: true } controller)
         {
             var upright = controller.As<CKeepUpright>();
@@ -275,7 +277,7 @@ public sealed partial class ZeLmsFixPlugin
         if (caller?.Entity?.Name != TankDriverUi || Server.MapName != Map)
             return HookResult.Continue;
 
-        if (name is "OnCase12" or "OnCase14" or "OnCase22" or "OnCase24")
+        if (Options?.TankDrive91 == true && name is "OnCase12" or "OnCase14" or "OnCase22" or "OnCase24")
         {
             if (tankTurn?.Value is not { IsValid: true }) return HookResult.Continue;
             if (name is "OnCase12" or "OnCase22") tankLeft = name == "OnCase12";
@@ -301,12 +303,16 @@ public sealed partial class ZeLmsFixPlugin
                 FindEntity("phys_keepupright", "tankkeepupright", ref tankUpright)?.As<CKeepUpright>() is { } upright)
             {
                 originalTankLimit = upright.AngularLimit;
-                upright.AngularLimit = 40;
+                if (Options?.TankTerrainAssist == true)
+                    upright.AngularLimit = 40;
                 FindEntity("logic_branch", "tankonramp", ref tankRamp);
                 FindEntity("trigger_multiple", "stage_5_top_speed_up", ref tankOuterField);
                 FindEntity("logic_measure_movement", "v_measure1", ref tankMeasure);
-                if (FindEntity("phys_thruster", "v_y1", ref tankDrive)?.UniqueHammerID != "13866") tankDrive = null;
-                if (FindEntity("phys_thruster", "v_x1", ref tankTurn)?.UniqueHammerID != "13865") tankTurn = null;
+                if (Options?.TankDrive91 == true)
+                {
+                    if (FindEntity("phys_thruster", "v_y1", ref tankDrive)?.UniqueHammerID != "13866") tankDrive = null;
+                    if (FindEntity("phys_thruster", "v_x1", ref tankTurn)?.UniqueHammerID != "13865") tankTurn = null;
+                }
             }
         }
         if (name == "OnCase16")
@@ -373,7 +379,8 @@ public sealed partial class ZeLmsFixPlugin
             "OnCase16", "OnCase21", "OnCase22", "OnCase23", "OnCase24" })
             RegisterOutput("logic_case", key, OnTankKey);
         RegisterOutput("math_counter", "OutValue", OnTankSelection);
-        RegisterListener<Listeners.OnTick>(AssistTank);
+        if (Options is { TankDrive91: true } or { TankTerrainAssist: true })
+            RegisterListener<Listeners.OnTick>(AssistTank);
         RegisterListener<Listeners.OnMapEnd>(EndTankRide);
 
         // Stage 5 parks the tank two seconds after the east door opens, even if a driver boarded early.
