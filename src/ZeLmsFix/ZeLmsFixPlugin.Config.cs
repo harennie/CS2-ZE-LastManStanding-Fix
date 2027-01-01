@@ -16,6 +16,7 @@ public sealed class ZeLmsFixConfig : BasePluginConfig
     public bool TurretDamageAndSweep { get; set; } = true;
     public bool TurretRecallDelay { get; set; } = true;
     public bool HideTurretFlash { get; set; } = true;
+    public bool PortalGunOffset { get; set; } = true;
     public bool AlexContainerProtection { get; set; } = true;
     public bool RescueFlightPath { get; set; } = true;
     public bool GateAntiCrush { get; set; } = true;

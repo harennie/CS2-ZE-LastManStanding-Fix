@@ -238,7 +238,7 @@ public sealed partial class ZeLmsFixPlugin
 
         void AlignPortalLauncher(CEntityInstance entity)
         {
-            if (entity.Entity?.Name != "Weapon_PortalGun_Projectile_Spawner" || Server.MapName != Map)
+            if (Options?.PortalGunOffset != true || entity.Entity?.Name != "Weapon_PortalGun_Projectile_Spawner" || Server.MapName != Map)
                 return;
 
             var handle = new CHandle<CBaseEntity>(entity.EntityHandle.Raw);
