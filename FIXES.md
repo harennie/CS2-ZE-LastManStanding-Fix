@@ -18,6 +18,20 @@ Both editions share these repairs. See [Customizations](CUSTOMIZATIONS.md) for t
 | 坦克控制 / Tank state | 切换视角时同步 W/S、推进器和炮管。处理抢先登车被锁、离坡不复位、下车朝向和僵尸神器身份丢失。 | Resynchronizes held movement and gun controls across views. Handles early boarding, ramp exit, exit aim and zombie role restoration. | [Tank91 293-480](https://github.com/harennie/CS2-ZE-LastManStanding-Fix/blob/91/src/ZeLmsFix/ZeLmsFixPlugin.Tank.cs#L293-L480)<br>[Tank67 200-372](https://github.com/harennie/CS2-ZE-LastManStanding-Fix/blob/67/src/ZeLmsFix/ZeLmsFixPlugin.Tank.cs#L200-L372) |
 | 炮弹 / Shells | 坦克和机甲炮弹擦斜墙偏转时补测墙面接触，触发该弹原有爆炸并停止继续滑动。 | Checks for wall contact after deflection and fires the original explosion logic for that tank or mech shell. | [ArtifactEffects 14-23](src/ZeLmsFix/ZeLmsFixPlugin.ArtifactEffects.cs#L14-L23)<br>[ArtifactEffects 264-282](src/ZeLmsFix/ZeLmsFixPlugin.ArtifactEffects.cs#L264-L282)<br>[ArtifactEffects 306-324](src/ZeLmsFix/ZeLmsFixPlugin.ArtifactEffects.cs#L306-L324) |
 
+<a id="stage5-lower-teleport"></a>
+### 第五关下层传送 / Stage 5 lower-floor teleport
+
+**普通 5 和 EX5 都有这项修复，关闭 `EnableCustomizations` 后仍生效。** 原图在升降台到顶后向 `stage_5_lower_teleport` 写入 `filtername nada`，尝试移除阵营限制。实测传送区开启时仍绑定 `team_filter_zombies`，同一区域的僵尸能被送走，人类却留在下层。
+
+| 计时起点 / Reference | 原图时段 / Window | 修复后的行为 / Result |
+| --- | --- | --- |
+| 按下升降按钮 / Lift button pressed | +20–21 s | 保留原图的僵尸传送，人类不受影响。The earlier zombie-only teleport stays unchanged. |
+| 升降台首次到顶 / Lift first reaches the top | +16.5–18 s、+21.5–23 s | 两次均将下层范围内的人类和僵尸送至通道。Both windows send humans and zombies in the lower zone to the corridor. |
+
+原传送区只覆盖 Z 9216–9728，漏掉了较高的平台。[插件](src/ZeLmsFix/ZeLmsFixPlugin.StageFlow.cs#L130-L161)在后两次窗口复用已停用的较高传送区（Hammer 421），清空过滤器名称及实体引用，覆盖下层平台。落点沿用原通道坐标 `(4632, 5016, 10864)`，使用独立目标，保留上层入口的轮换落点。
+
+**This fix applies to normal and EX stage 5 even with customizations disabled.** The map sends `filtername nada` to clear the team restriction, but the active trigger still references `team_filter_zombies`. Humans in the same area were left behind. The original trigger also spans only Z 9216–9728, missing raised platforms. During the two later windows the plugin reuses the taller, now idle trigger (Hammer 421), clears both the filter name and the entity reference, and covers the lower platforms. A separate target at the original corridor coordinates keeps the upper gate’s rotating destinations intact.
+
 ## 角色与神器 / Roles and items
 
 | 项目 / Feature | 实际效果 | Behavior | 源码 / Code |

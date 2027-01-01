@@ -4,7 +4,7 @@
 
 Fixes stage progression, items, vehicles, collisions and map HUDs. Both editions also include gameplay and visual changes. See [Customizations / 非必要改动](CUSTOMIZATIONS.md) and [Fixes / 故障修复](FIXES.md) before installing.
 
-两版都包含关卡、神器、载具、碰撞和 HUD 修复，也都保留了玩法调整与额外提示。**请先看[非必要改动清单](CUSTOMIZATIONS.md)**，尤其是巫师留门、铁血强化跳、Push 狗、女鬼缴械、哨戒炮台和第五关传送。可选改动默认开启，可用总开关或逐项关闭。
+两版都包含关卡、神器、载具、碰撞和 HUD 修复，也都保留了玩法调整与额外提示。**请先看[非必要改动清单](CUSTOMIZATIONS.md)**，尤其是巫师留门、铁血强化跳、Push 狗、女鬼缴械和哨戒炮台。可选改动默认开启，可用总开关或逐项关闭。[第五关下层传送](FIXES.md#stage5-lower-teleport)修复了原图未能解除的阵营过滤，不受开关影响。
 
 | Download / 下载 | Tank controls / 坦克驾驶 | Source / 源码 |
 | --- | --- | --- |
