@@ -5,6 +5,9 @@ namespace ZeLmsFix;
 public sealed class ZeLmsFixConfig : BasePluginConfig
 {
     public bool EnableCustomizations { get; set; } = true;
+    public bool TankChanges { get; set; } = true;
+    public bool MechChanges { get; set; } = true;
+    public bool SoldierChanges { get; set; } = true;
     public bool TankDrive91 { get; set; } = true;
     public bool TankDrive67 { get; set; } = true;
     public bool TankTerrainAssist { get; set; } = true;
@@ -30,6 +33,10 @@ public sealed partial class ZeLmsFixPlugin : IPluginConfig<ZeLmsFixConfig>
 {
     public ZeLmsFixConfig Config { get; set; } = new();
     private ZeLmsFixConfig? Options => Config.EnableCustomizations ? Config : null;
+
+    private bool TankEnabled => Options?.TankChanges == true;
+    private bool MechEnabled => Options?.MechChanges == true;
+    private bool SoldierEnabled => Options?.SoldierChanges == true;
 
     public void OnConfigParsed(ZeLmsFixConfig config) => Config = config;
 }

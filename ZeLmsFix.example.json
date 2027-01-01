@@ -1,5 +1,8 @@
 {
   "EnableCustomizations": true,
+  "TankChanges": true,
+  "MechChanges": true,
+  "SoldierChanges": true,
   "TankDrive91": true,
   "TankDrive67": true,
   "TankTerrainAssist": true,

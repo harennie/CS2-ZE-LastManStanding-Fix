@@ -34,7 +34,9 @@ CounterStrikeSharp creates this file on first load. The release ZIP contains onl
 game/csgo/addons/counterstrikesharp/configs/plugins/ZeLmsFix/ZeLmsFix.json
 ```
 
-Set `EnableCustomizations` to `false` to disable all [19 optional settings](CUSTOMIZATIONS.md) while preserving their individual values. Map fixes such as the [stage 5 lower-floor teleport](FIXES.md#stage5-lower-teleport) stay active. See the [default JSON](ZeLmsFix.example.json) and [instructions for applying changes](CUSTOMIZATIONS.md#configuration).
+Use `TankChanges`, `MechChanges` and `SoldierChanges` to restore the map's original behavior for each group independently. All three default to `true`. Setting `EnableCustomizations` to `false` disables all [22 options](CUSTOMIZATIONS.md), including the three groups and their fixes, while preserving individual values.
+
+Map fixes such as the [stage 5 lower-floor teleport](FIXES.md#stage5-lower-teleport) stay active. See the [default JSON](ZeLmsFix.example.json) and [instructions for applying changes](CUSTOMIZATIONS.md#configuration).
 
 ## Compatibility
 

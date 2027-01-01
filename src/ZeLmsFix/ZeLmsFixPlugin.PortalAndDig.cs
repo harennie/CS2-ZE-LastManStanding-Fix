@@ -111,7 +111,7 @@ public sealed partial class ZeLmsFixPlugin
         });
         RegisterListener<Listeners.OnEntityTakeDamagePre>((target, damage) =>
         {
-            if ((damage.BitsDamageType & DamageTypes_t.DMG_CRUSH) == 0 || Server.MapName != Map ||
+            if (!MechEnabled || (damage.BitsDamageType & DamageTypes_t.DMG_CRUSH) == 0 || Server.MapName != Map ||
                 target is not { IsValid: true } || damage.Inflictor.Value is not { IsValid: true } source)
                 return HookResult.Continue;
 
@@ -213,7 +213,7 @@ public sealed partial class ZeLmsFixPlugin
                 return HookResult.Continue;
             if (Options?.SummonerStageCleanup == true && coreDestroyed)
                 ClearSummonerGates();
-            if (activator is { IsValid: true, DesignerName: "player" })
+            if (MechEnabled && activator is { IsValid: true, DesignerName: "player" })
             {
                 // Multiple CTs can touch together. The map marks the winner at 0.15s and breaks the suit at 0.5s.
                 var candidate = new CHandle<CCSPlayerPawn>(activator.EntityHandle.Raw);
@@ -324,16 +324,16 @@ public sealed partial class ZeLmsFixPlugin
     private static bool IsDogSupplyBox(CEntityInstance box) =>
         box.Entity?.Name == "stage_x_box_phy" && box.As<CBaseEntity>().UniqueHammerID == "13724";
 
-    private static bool IsPassableArtifactBox(CEntityInstance box)
+    private bool IsPassableArtifactBox(CEntityInstance box)
     {
         var name = box.Entity?.Name;
         return name is AlmaBody or "Zombie_Item_Predator_Health" || MatchesSpawnedName(name, SummonerGate) ||
             IsSoldierOrMechHitbox(name) || IsDogSupplyBox(box);
     }
 
-    private static bool IsSoldierOrMechHitbox(string? name) =>
-        name is "Human_Item_Mech_Body" or "Human_Item_Mech_Left_Arm" or "Human_Item_Mech_RightArm" ||
-        IsSpawnedPart(name, "Weapon_NPC_Body") || IsSpawnedPart(name, "NPC_Soldier_Body");
+    private bool IsSoldierOrMechHitbox(string? name) =>
+        MechEnabled && name is ("Human_Item_Mech_Body" or "Human_Item_Mech_Left_Arm" or "Human_Item_Mech_RightArm") ||
+        SoldierEnabled && (IsSpawnedPart(name, "Weapon_NPC_Body") || IsSpawnedPart(name, "NPC_Soldier_Body"));
 
     private void ConfigureArtifactBox(CHandle<CBaseModelEntity> handle)
     {
