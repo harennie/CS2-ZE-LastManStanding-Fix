@@ -46,6 +46,8 @@ CounterStrikeSharp creates the file above on first load. Edit it on each server.
 
 ## 其他内置行为 / Other built-in behavior
 
+[第五关下层传送 / Stage 5 lower-floor teleport](FIXES.md#stage5-lower-teleport) 属于原图阵营过滤器未解除的修复，始终生效。The fix for the map’s stuck team filter remains active when customizations are off.
+
 下列项目不受总开关影响，包括机械狗、坦克碰撞、原有神器修复和 HUD。These remain active regardless of the master setting.
 
 | 项目 / Feature | 实际效果 | Behavior | 源码 / Code |
@@ -63,7 +65,6 @@ CounterStrikeSharp creates the file above on first load. Edit it on each server.
 | 受伤盒通行 / Hitboxes | 女鬼、铁血、巫师门、士兵以及机甲躯干与双臂的受伤盒改为可穿过，保留受击及地形碰撞。另处理生成瞬间的挤压伤害。 | Makes Alma, Predator, gates, soldiers, mech body and arms passable while keeping damage and world contact. Covers crush damage during spawn. | [PortalAndDig 104-127](src/ZeLmsFix/ZeLmsFixPlugin.PortalAndDig.cs#L104-L127)<br>[PortalAndDig 324-352](src/ZeLmsFix/ZeLmsFixPlugin.PortalAndDig.cs#L324-L352) |
 | 手动选关和全事件 / Stage order | 热身手动选关后不再额外加一关。全事件下普通第五关保留进入 EX1 的选择，EX5 保留感谢关，避免提前重播第五关。感谢关后的重播沿用地图流程。 | Manual warmup selection skips the extra increment. All Events preserves EX1 after normal stage 5 and credits after EX5. The map's post-credits replay stays in place. | [StageFlow 87-128](src/ZeLmsFix/ZeLmsFixPlugin.StageFlow.cs#L87-L128) |
 | Alex 热身落点 / Warmup landing | 仅当前往热身落点时，将 Alex 送到偏侧位置，避开后续僵尸落点。 | Moves Alex to a side landing in warmup to clear the next zombie's path. | [HumanSuits 181-198](src/ZeLmsFix/ZeLmsFixPlugin.HumanSuits.cs#L181-L198) |
-| 第五关下层 / Lower-floor pull | 普通 5 和 EX5 都将下层范围内的两队玩家送到独立通道 `(4632, 5016, 10864)`。每次匹配的升降台事件后 0.5 至 2 秒开启。保留先前的僵尸传送和上层旋转入口。 | Both teams can be pulled to the corridor in normal 5 and EX5 during the 0.5–2 s window after each matching lift event. The earlier zombie pull and upper destination remain separate. | [StageFlow 130-161](src/ZeLmsFix/ZeLmsFixPlugin.StageFlow.cs#L130-L161) |
 | 机甲挤压保护 / Mech protection | 阻止巫师门砸毁机身。第五关指定下层桥板及梯子挤压时保护机身、双臂和驾驶员，保留桥板强制死亡。 | Prevents gate crush against the mech body. Protects the mech, arms and pilot against lower stage 5 bridge and ladder crush, preserving forced deaths there. | [PortalAndDig 112-127](src/ZeLmsFix/ZeLmsFixPlugin.PortalAndDig.cs#L112-L127)<br>[PortalAndDig 314-321](src/ZeLmsFix/ZeLmsFixPlugin.PortalAndDig.cs#L314-L321) |
 | 女鬼打断 / Alma interruption | 向全服显示剩余打断数和总数，分母按 1 + 10 × 被抬人数显示。与铁血、机械狗或 Alex 的个人信息合并。 | Shows the interrupt counter to everyone. The displayed total is 1 + 10 per victim. Personal item status can share the hint. | [Alma 219-255](src/ZeLmsFix/ZeLmsFixPlugin.Alma.cs#L219-L255) |
 | 铁血 / Predator | 持有者隐身时显示 16 格能量条，耗能后短暂保留。自爆时切换到 7 秒倒计时，精度 0.1 秒。 | Wearer gets a 16-segment energy bar during cloak and briefly after spending energy. The seven-second fuse displays tenths. | [ArtifactHuds 219-265](src/ZeLmsFix/ZeLmsFixPlugin.ArtifactHuds.cs#L219-L265) |
