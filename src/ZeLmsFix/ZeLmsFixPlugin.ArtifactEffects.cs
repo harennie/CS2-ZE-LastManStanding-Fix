@@ -261,18 +261,36 @@ public sealed partial class ZeLmsFixPlugin
             });
         }
 
-        var shells = new List<(CHandle<CBaseEntity> Body, float Pitch, float Yaw)>();
+        bool sharedShells = TankEnabled && MechEnabled;
+        bool splitShells = TankEnabled != MechEnabled;
+        var shells = new List<(CHandle<CBaseEntity> Body, float Pitch, float Yaw, bool Triggered)>();
+        CHandle<CBaseEntity>? pendingShell = null;
         void TrackShell(CEntityInstance entity)
         {
             if (IsSpawnedPart(entity.Entity?.Name, ShellBody) && Server.MapName == Map &&
                 entity.As<CBaseEntity>() is { UniqueHammerID: "13512", AbsRotation: { } a })
-                shells.Add((new(entity.EntityHandle.Raw), a.X, a.Y));
+                shells.Add((new(entity.EntityHandle.Raw), a.X, a.Y, false));
         }
+
+        // Both makers use the same synchronous template. Its body spawns just before the maker output.
+        if (splitShells)
+            RegisterOutput("env_entity_maker", "OnEntitySpawned", (_, _, _, caller, _, _) =>
+            {
+                if (pendingShell?.Value is not { IsValid: true } body ||
+                    caller?.Entity?.Name is not ("Spawn_Tank_Projectile_Maker" or "Human_Item_Mech_Model_Rocketlauncher"))
+                    return HookResult.Continue;
+
+                pendingShell = null;
+                if (TankEnabled == (caller.Entity.Name == "Spawn_Tank_Projectile_Maker"))
+                    TrackShell(body);
+                return HookResult.Continue;
+            });
 
         RegisterOutput("func_physbox", "OnUser4", (_, _, _, caller, _, _) =>
         {
             if (caller?.Entity?.Name is { } name && IsSpawnedPart(name, ShellBody) && Server.MapName == Map &&
-                caller.As<CBaseEntity>().UniqueHammerID == "13512")
+                caller.As<CBaseEntity>().UniqueHammerID == "13512" &&
+                (sharedShells || shells.Any(s => s.Body.Raw == caller.EntityHandle.Raw)))
             {
                 // The map samples !caller two ticks later. Queue behind any same-tick EnableMotion from the timer.
                 FindSpawnedPart("logic_timer", "Spawn_Projectile_Waker" + name[ShellBody.Length..])?.AcceptInput("Kill");
@@ -283,8 +301,9 @@ public sealed partial class ZeLmsFixPlugin
 
         if (hotReload && Server.MapName == Map)
         {
-            foreach (var shell in Utilities.FindAllEntitiesByDesignerName<CBaseEntity>("func_physbox"))
-                TrackShell(shell);
+            if (sharedShells)
+                foreach (var shell in Utilities.FindAllEntitiesByDesignerName<CBaseEntity>("func_physbox"))
+                    TrackShell(shell);
             foreach (var weapon in Utilities.FindAllEntitiesByDesignerName<CBaseEntity>("weapon_deagle"))
                 TrackSupportItem(weapon);
             foreach (var trigger in Utilities.FindAllEntitiesByDesignerName<CBaseTrigger>("trigger_once"))
@@ -309,17 +328,21 @@ public sealed partial class ZeLmsFixPlugin
                 SyncMineCarrier();
             for (int i = shells.Count - 1; i >= 0; i--)
             {
-                var (handle, pitch, yaw) = shells[i];
-                if (handle.Value is { IsValid: true, Health: 999999, AbsRotation: { } a } body &&
+                var (handle, pitch, yaw, triggered) = shells[i];
+                if (handle.Value is { IsValid: true, AbsRotation: { } a } body &&
                     Server.MapName == Map && body.Entity?.Name is { } name)
                 {
                     // A glancing hit can deflect an undamaged shell without firing OnHealthChanged.
-                    if ((MathF.Abs(a.X - pitch) < 0.05f && MathF.Abs(MathF.IEEERemainder(a.Y - yaw, 360)) < 0.05f) ||
+                    if (triggered || body.Health != 999999 ||
+                        (MathF.Abs(a.X - pitch) < 0.05f && MathF.Abs(MathF.IEEERemainder(a.Y - yaw, 360)) < 0.05f) ||
                         !ShellTouchesWall(body, a)) continue;
+                    // Keep the handle until deletion so the queued OnUser4 can identify this shot.
+                    shells[i] = (handle, pitch, yaw, true);
                     FindSpawnedPart("logic_relay", "Spawn_Projectile_Logic" + name[ShellBody.Length..])?
                         .AcceptInput("Trigger", body, body);
                 }
-                shells.RemoveAt(i);
+                else
+                    shells.RemoveAt(i);
             }
             if (supplies.Count != 0 && Server.TickCount % 4 == 0)
             {
@@ -364,7 +387,10 @@ public sealed partial class ZeLmsFixPlugin
             }
             if (entity.DesignerName == "func_physbox")
             {
-                TrackShell(entity);
+                if (sharedShells)
+                    TrackShell(entity);
+                else if (splitShells && Server.MapName == Map && IsSpawnedPart(entity.Entity?.Name, ShellBody))
+                    pendingShell = new(entity.EntityHandle.Raw);
                 return;
             }
             if (entity.DesignerName == "weapon_deagle")

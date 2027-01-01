@@ -22,7 +22,8 @@ public sealed partial class ZeLmsFixPlugin
     private void LoadSoldierAndTurretFixes()
     {
         // OnNotEqualTo is placement. Only the map's deployed branch can recall a soldier.
-        RegisterOutput("logic_compare", "OnEqualTo", OnSoldierRecallPressed, HookMode.Pre);
+        if (SoldierEnabled)
+            RegisterOutput("logic_compare", "OnEqualTo", OnSoldierRecallPressed, HookMode.Pre);
 
         RegisterListener<Listeners.OnMapEnd>(deployedTurretButtons.Clear);
         RegisterListener<Listeners.OnMapEnd>(scanningTurrets.Clear);

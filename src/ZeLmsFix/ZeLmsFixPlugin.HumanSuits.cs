@@ -19,7 +19,7 @@ public sealed partial class ZeLmsFixPlugin
         mechCameraPilot = null;
     }
 
-    private void LoadHumanSuitFixes()
+    private void LoadMechAttacks()
     {
         static bool IsMechToggle(string? name) =>
             name is "Human_Item_Mech_Attack_Flamethrower" or "Human_Item_Mech_Attack_Minigun";
@@ -75,7 +75,12 @@ public sealed partial class ZeLmsFixPlugin
                 return HookResult.Handled;
             return HookResult.Continue;
         });
+    }
 
+    private void LoadHumanSuitFixes()
+    {
+        if (MechEnabled)
+            LoadMechAttacks();
         RegisterListener<Listeners.OnMapEnd>(ResetSuitTracking);
         RegisterEventHandler<EventRoundStart>((_, _) =>
         {
@@ -83,7 +88,8 @@ public sealed partial class ZeLmsFixPlugin
             // A surviving rider can skip the knife removal check between rounds.
             if (Server.MapName == Map)
             {
-                ResetSuitCamera(true);
+                if (MechEnabled)
+                    ResetSuitCamera(true);
                 ResetSuitCamera(false);
             }
             return HookResult.Continue;
@@ -105,6 +111,7 @@ public sealed partial class ZeLmsFixPlugin
         RegisterOutput("trigger_multiple", "OnStartTouch", (_, _, activator, caller, _, _) =>
         {
             if (caller?.Entity?.Name is not ("wpn_jugger_strip" or "Human_Item_Mech_Trigger") ||
+                (!MechEnabled && caller.Entity.Name == "Human_Item_Mech_Trigger") ||
                 Server.MapName != Map || activator is not { IsValid: true, DesignerName: "player" })
                 return HookResult.Continue;
 
@@ -154,6 +161,7 @@ public sealed partial class ZeLmsFixPlugin
                 mechCameraPilot = new(activator.EntityHandle.Raw);
 
             if (caller?.Entity?.Name is not ("Human_Item_Mech_Knife" or "wpn_jugger" or "Zombie_Item_Boss_Knife") ||
+                (!MechEnabled && caller.Entity.Name == "Human_Item_Mech_Knife") ||
                 Server.MapName != Map || activator is not { IsValid: true, DesignerName: "player" })
                 return HookResult.Continue;
             if (caller.Entity.Name == "Zombie_Item_Boss_Knife")
@@ -204,7 +212,7 @@ public sealed partial class ZeLmsFixPlugin
                 return HookResult.Continue;
 
             // The body loses its name before OnBreak, even when the pilot boarded before hot reload.
-            if (activator is { IsValid: true, DesignerName: "player" } &&
+            if (MechEnabled && activator is { IsValid: true, DesignerName: "player" } &&
                 activator.As<CCSPlayerPawn>().TeamNum == (byte)CsTeam.Terrorist &&
                 caller.As<CBaseEntity>().UniqueHammerID == "235")
                 mechBreak = (activator.EntityHandle.Raw, Server.TickCount);

@@ -214,7 +214,7 @@ public sealed partial class ZeLmsFixPlugin
                 return HookResult.Handled;
 
             // Only the P map's passive contact trigger. Keep other damage and forced deaths.
-            if (pawn is { IsValid: true, TeamNum: (byte)CsTeam.CounterTerrorist, LifeState: 0 } &&
+            if (TankEnabled && pawn is { IsValid: true, TeamNum: (byte)CsTeam.CounterTerrorist, LifeState: 0 } &&
                 Server.MapName == Map && (damage.DamageFlags & TakeDamageFlags_t.DFLAG_FORCE_DEATH) == 0 &&
                 damage.Inflictor.Value is { IsValid: true, DesignerName: "trigger_hurt" } trigger &&
                 trigger.Entity?.Name == "slighttankhurt")
@@ -263,7 +263,7 @@ public sealed partial class ZeLmsFixPlugin
         // At creation its name is still blank. Match the P map's original template position.
         RegisterListener<Listeners.OnEntityCreated>(entity =>
         {
-            if (entity.DesignerName != "func_rotating" || Server.MapName != Map)
+            if (!TankEnabled || entity.DesignerName != "func_rotating" || Server.MapName != Map)
                 return;
 
             var helper = new CBaseEntity(entity.Handle);
@@ -284,7 +284,7 @@ public sealed partial class ZeLmsFixPlugin
                 Server.NextFrame(() => FixMapButton(button.Value));
                 return;
             }
-            if (entity.DesignerName != "prop_physics" || entity.Entity?.Name != "v_model1")
+            if (!TankEnabled || entity.DesignerName != "prop_physics" || entity.Entity?.Name != "v_model1")
                 return;
             var hull = new CHandle<CBaseModelEntity>(entity.EntityHandle.Raw);
             Server.NextFrame(() => RestoreTankCollisionGroup(hull));

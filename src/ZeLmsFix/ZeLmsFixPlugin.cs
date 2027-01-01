@@ -96,7 +96,8 @@ public sealed partial class ZeLmsFixPlugin : BasePlugin
         LoadPortalAndDigFixes();
         LoadMapPresentationFixes(hotReload);
         LoadAmmoFix();
-        LoadTankArtifactFix();
+        if (TankEnabled)
+            LoadTankArtifactFix();
         LoadStageFlowFixes();
         if (hotReload && Server.MapName == Map)
             EnableMapMigration();
